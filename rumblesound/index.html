@@ -190,6 +190,10 @@
   <section class="card" id="base-card">
     <label class="switch"><input type="checkbox" id="use-base"> I'm using the RumbleSound 3D-printed base</label>
     <p class="hint" id="base-state" style="margin:8px 0 0"></p>
+    <div id="default-row" hidden style="margin-top:12px">
+      <label class="switch"><input type="checkbox" id="use-default"> Use the default calibration for the base</label>
+      <p class="hint" id="default-state" style="margin:8px 0 0"></p>
+    </div>
     <div class="row" style="margin-top:12px">
       <select class="pick" id="model-pick" aria-label="Which printer the 3D model is for">
         <option value="rumblesound_base_creator_pro_2.stl">FlashForge Creator Pro 2 (200 × 148 mm bed)</option>
@@ -276,6 +280,7 @@
         <button class="secondary" id="btn-cal-reset" type="button">Delete</button>
         <button class="secondary" id="btn-cal-save" type="button">Save to file</button>
         <button class="secondary" id="btn-cal-load" type="button">Load from file</button>
+        <button class="secondary" id="btn-cal-default" type="button" hidden>Save as default file</button>
         <input type="file" id="cal-file" accept=".json,application/json" hidden>
       </div>
     </div>
@@ -329,6 +334,9 @@
           <i>Measure with microphone</i> (20 seconds, mic about 30 cm away, same mic and spot every time) or
           <i>Start calibration</i> by ear. It's saved in this browser and applied to the song by itself.
           <i>Save to file</i> keeps a copy; <i>Delete</i> goes back to the default.</li>
+        <li><b>Default calibration for the base:</b> calibrate the base, press <i>Save as default file</i>, and upload
+          <code>base-default.json</code> on GitHub to <code>rumblesound/calibrations/</code>. Everyone with the
+          <i>Use the default calibration</i> switch on gets it. Your own calibrations are kept; turn the switch off to use them.</li>
         <li><b>A/B test:</b> load a song, open <i>A/B test</i>, pick what to compare, press <i>Make A and B</i>,
           listen, then <i>Keep A</i> or <i>Keep B</i>. Nothing is uploaded anywhere.</li>
       </ol>
@@ -429,7 +437,39 @@ function parseCal(k) { try { const c = JSON.parse(store.get(k)); return validCal
 const loadEar = (s = surface()) => { const c = parseCal("rs-cal-" + s); return c && c.kind !== "mic" ? c : null; };
 const loadMic = (s = surface()) => { const c = parseCal("rs-mic-" + s); return c && c.kind === "mic" ? c : null; };
 /** Which calibration this surface uses: "mic", "ear" or "none" (the user's choice, else the newest kind there is). */
-function calChoice(s = surface()) {
+// Default calibration: a file on the website (rumblesound/calibrations/<surface>-default.json in the GitHub
+// repository), read once when the page opens. With the switch on it's used instead of your own calibration.
+const DEFAULT_SURF = ["base"], DEFAULT_FILE = s => s + "-default.json";
+const DEFAULTS = Object.fromEntries(DEFAULT_SURF.map(s => [s, { state: "loading", cal: null, msg: "" }]));
+const loadDefault = (s = surface()) => (DEFAULTS[s] && DEFAULTS[s].cal) || null;
+const defaultOn = (s = surface()) => DEFAULT_SURF.includes(s) && store.get("rs-default-" + s) !== "0";
+/** You picked your own calibration (measured, loaded or chosen): the default switch goes off. */
+const useOwn = s => { if (DEFAULT_SURF.includes(s)) store.set("rs-default-" + s, "0"); };
+async function fetchDefaults() {
+  for (const s of DEFAULT_SURF) {
+    const d = DEFAULTS[s];
+    try {
+      if (location.protocol === "file:") throw new Error("this page is open as a file, not from the website");
+      const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 8000);
+      let r;
+      try { r = await fetch(new URL("calibrations/" + DEFAULT_FILE(s), location.href).href, { cache: "no-cache", signal: ac.signal }); }
+      catch (e) { throw new Error(e.name === "AbortError" ? "the website didn't answer" : "couldn't reach the website"); }
+      finally { clearTimeout(timer); }
+      if (r.status === 404) { d.state = "missing"; continue; }
+      if (!r.ok) throw new Error(`the website answered with an error (${r.status})`);
+      const text = await r.text();
+      if (/^\s*</.test(text)) { d.state = "missing"; continue; }   // missing files can come back as a web page
+      let c; try { c = JSON.parse(text); } catch (e) { throw new Error(DEFAULT_FILE(s) + " is broken (not valid JSON)"); }
+      if (!validCal(c)) throw new Error(DEFAULT_FILE(s) + " isn't a RumbleSound calibration file");
+      if (typeof c.date !== "string" || isNaN(Date.parse(c.date))) c.date = "2000-01-01T00:00:00.000Z";
+      c.surface = s; d.cal = c; d.state = "ok";
+    } catch (e) { d.state = "error"; d.msg = e.message; }
+    log("default calibration for " + SURF_IN_TEXT[s] + ": " + (d.state === "ok" ? "loaded" : d.state + (d.msg ? " (" + d.msg + ")" : "")));
+  }
+}
+function calChoice(s = surface()) { return defaultOn(s) && loadDefault(s) ? "default" : ownChoice(s); }
+/** Your own choice on this surface ("mic", "ear" or "none"), ignoring the default switch. */
+function ownChoice(s = surface()) {
   const u = store.get("rs-use-" + s), mic = loadMic(s), ear = loadEar(s);
   if (u === "none") return "none";
   if (u === "mic" && mic) return "mic";
@@ -437,15 +477,22 @@ function calChoice(s = surface()) {
   if (mic && ear) return mic.date > ear.date ? "mic" : "ear";
   return mic ? "mic" : ear ? "ear" : "none";
 }
-function loadCal(s = surface(), use = calChoice(s)) { return use === "mic" ? loadMic(s) : use === "ear" ? loadEar(s) : null; }
+function loadCal(s = surface(), use = calChoice(s)) {
+  return use === "default" ? loadDefault(s) : use === "mic" ? loadMic(s) : use === "ear" ? loadEar(s) : null;
+}
 /** How strongly the EQ is applied (1 = as measured). Changed by the A/B test. */
-function eqStrength(s = surface()) { const v = parseFloat(store.get("rs-eqstr-" + s)); return v >= 0.25 && v <= 2 ? v : 1; }
+function eqStrength(s = surface(), use = calChoice(s)) {
+  const ok = v => v >= 0.25 && v <= 2, own = parseFloat(store.get((use === "default" ? "rs-eqstr-default-" : "rs-eqstr-") + s));
+  if (ok(own)) return own;
+  const d = use === "default" ? loadDefault(s) : null;      // the default file can carry its own EQ strength
+  return d && ok(+d.strength) ? +d.strength : 1;
+}
 let EQ_OVERRIDE = null;                     // A/B clips: {use, strength} instead of the saved settings
 
 /** EQ corrections in dB per semitone (MIDI 33..84) for the surface in use. */
 const EQ_MIDI0 = 33, EQ_N = 52;
 function eqCorrections(opt = {}) {
-  const s = surface(), use = opt.use || calChoice(s), strength = opt.strength || eqStrength(s);
+  const s = surface(), use = opt.use || calChoice(s), strength = opt.strength || eqStrength(s, use);
   const fm = [], cal = loadCal(s, use);
   let cm = [], source;
   for (let i = 0; i < EQ_N; i++) fm.push(midiHz(EQ_MIDI0 + i));
@@ -517,7 +564,7 @@ const RATTLE_CUT = false;
 const CHAIN_VERSION = 3;
 // what a saved song was made with: processing version + surface + calibration (re-made when any of it changes)
 function chainKey() {
-  const s = surface(), use = calChoice(s), c = loadCal(s, use), k = eqStrength(s);
+  const s = surface(), use = calChoice(s), c = loadCal(s, use), k = eqStrength(s, use);
   return s === "table" && !c && k === 1 ? CHAIN_VERSION : `${CHAIN_VERSION}|${s}|${use}|${c ? c.date : "-"}|${k}`;
 }
 // Where the controller buzzes against the table instead of playing the tone (voice-only test, "version 3"):
@@ -1111,23 +1158,43 @@ function calMsg(text, bad) { const m = $("cal-msg"); m.textContent = text || "";
 
 function showCalState() {
   const s = surface(), use = calChoice(s), cal = loadCal(s, use), src = eqCorrections().source;
-  const mic = loadMic(s), ear = loadEar(s), k = eqStrength(s), when = c => new Date(c.date).toLocaleString();
+  const mic = loadMic(s), ear = loadEar(s), def = loadDefault(s), k = eqStrength(s, use);
+  const when = c => new Date(c.date).toLocaleString(), kindOf = c => c.kind === "mic" ? "microphone" : "by-ear";
   $("use-base").checked = s === "base";
   $("cal-surface").textContent = SURF_NAMES[s];
-  $("cal-status").textContent = (src === "mic" ? `Using the microphone calibration from ${when(cal)}.`
+  $("cal-status").textContent = (use === "default" ? `Using the default calibration from the website (${kindOf(cal)}, ${when(cal)}).`
+    : src === "mic" ? `Using the microphone calibration from ${when(cal)}.`
     : src === "ear" ? `Using the by-ear calibration from ${when(cal)}.`
     : src === "built-in" ? "No calibration in use: the built-in measurement of a table."
     : "No calibration in use: the sound is neutral. Calibrate it once for the best sound.")
-    + (k !== 1 ? ` EQ strength ${Math.round(100 * k)}% (picked in the A/B test).` : "");
+    + (k !== 1 ? ` EQ strength ${Math.round(100 * k)}%.` : "");
   const sel = $("cal-use");
-  sel.innerHTML = (mic ? `<option value="mic">Microphone calibration (${when(mic)})</option>` : "")
+  sel.innerHTML = (def ? `<option value="default">Default calibration from the website</option>` : "")
+    + (mic ? `<option value="mic">Microphone calibration (${when(mic)})</option>` : "")
     + (ear ? `<option value="ear">By-ear calibration (${when(ear)})</option>` : "")
     + `<option value="none">${s === "table" ? "No calibration (built-in table sound)" : "No calibration (neutral sound)"}</option>`;
-  sel.value = use; sel.disabled = !mic && !ear;
+  sel.value = use; sel.disabled = !mic && !ear && !def;
   $("base-state").textContent = s !== "base" ? "Off: the sound is set up for a table."
-    : cal ? `On: using your ${use === "mic" ? "microphone" : "by-ear"} calibration of the base from ${when(cal)}.`
+    : use === "default" ? "On: using the default calibration for the base."
+    : cal ? `On: using your ${kindOf(cal)} calibration of the base from ${when(cal)}.`
     : "On, but the base isn't calibrated yet. Press Start, then open “Calibrate” below (20 seconds with a microphone).";
-  $("btn-cal-reset").disabled = !cal; $("btn-cal-save").disabled = !cal;
+  // the default-calibration switch (base only)
+  const hasDef = DEFAULT_SURF.includes(s), d = DEFAULTS[s];
+  $("default-row").hidden = !hasDef;
+  if (hasDef) {
+    const sw = $("use-default"), st = $("default-state");
+    sw.checked = defaultOn(s) && !!def; sw.disabled = !def;
+    const own = ownChoice(s), ownTxt = own === "none" ? "no calibration (neutral sound)" : `your own ${own === "mic" ? "microphone" : "by-ear"} calibration`;
+    st.className = "hint" + (d.state === "error" ? " msg-bad" : "");
+    st.textContent = d.state === "loading" ? "Loading the default calibration from the website…"
+      : d.state === "missing" ? `There's no default calibration on the website yet. To add one: calibrate the base, press `
+        + `“Save as default file” under Calibrate, then upload ${DEFAULT_FILE(s)} on GitHub to the folder rumblesound/calibrations/.`
+      : d.state === "error" ? `Couldn't load the default calibration: ${d.msg}. Using ${ownTxt}.`
+      : sw.checked ? `On: songs use the default calibration (${kindOf(def)}, made ${when(def)}).`
+      : `Off: songs use ${ownTxt}.`;
+  }
+  $("btn-cal-reset").disabled = !cal || use === "default"; $("btn-cal-save").disabled = !cal;
+  $("btn-cal-default").hidden = !hasDef; $("btn-cal-default").disabled = !cal;
   abOptions();
 }
 
@@ -1232,7 +1299,7 @@ function calFinish() {
                 notes: CAL.notes.map(n => ({ m: n.m, adj: n.adj, buzz: n.buzz, none: n.none })) };
   calEnd();
   const kept = store.set("rs-cal-" + cal.surface, JSON.stringify(cal));
-  store.set("rs-use-" + cal.surface, "ear");
+  store.set("rs-use-" + cal.surface, "ear"); useOwn(cal.surface);
   calMsg(kept ? "Saved. Songs now use this calibration."
               : "Using it now, but this browser won't keep it after closing. Press “Save to file” to keep a copy.", !kept);
   soundSettingsChanged("calibration saved for: " + SURF_NAMES[cal.surface]);
@@ -1265,6 +1332,7 @@ $("btn-cal-next").addEventListener("click", () => { if (CAL.i < CAL.notes.length
 $("btn-cal-cancel").addEventListener("click", () => { calEnd(); calMsg("Cancelled. Nothing changed."); log("calibration cancelled"); });
 $("btn-cal-reset").addEventListener("click", () => {
   const use = calChoice();
+  if (use === "default") { calMsg("The default calibration is on the website, so it can't be deleted here. Turn off “Use the default calibration” instead.", true); return; }
   if (!loadCal() || !confirm(`Delete the ${use === "mic" ? "microphone" : "by-ear"} calibration for the ${SURF_IN_TEXT[surface()]}?`)) return;
   store.set((use === "mic" ? "rs-mic-" : "rs-cal-") + surface(), null); store.set("rs-use-" + surface(), null);
   calMsg("Calibration removed. Back to the default sound.");
@@ -1276,6 +1344,19 @@ $("btn-cal-save").addEventListener("click", () => {
            `rumblesound-${c.kind === "mic" ? "mic" : "by-ear"}-calibration-${surface()}-${String(c.date).slice(0, 10)}.json`);
 });
 $("btn-cal-load").addEventListener("click", () => $("cal-file").click());
+$("btn-cal-default").addEventListener("click", () => {
+  const s = surface(), use = calChoice(s), c = loadCal(s, use); if (!c || !DEFAULT_SURF.includes(s)) return;
+  const out = { ...c, surface: s, made: new Date().toISOString() }, k = eqStrength(s, use);
+  if (k !== 1) out.strength = k; else delete out.strength;
+  saveBlob(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }), DEFAULT_FILE(s));
+  calMsg(`Saved ${DEFAULT_FILE(s)}. Upload it on GitHub to the folder rumblesound/calibrations/ (Add file → Upload files, `
+    + `replace the old one if there is one). The website updates in about a minute.`);
+  log("default calibration file saved:", DEFAULT_FILE(s));
+});
+$("use-default").addEventListener("change", e => {
+  const s = surface(); store.set("rs-default-" + s, e.target.checked ? "1" : "0");
+  soundSettingsChanged(e.target.checked ? "using the default calibration" : "default calibration off: using your own");
+});
 $("cal-file").addEventListener("change", async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {
@@ -1284,7 +1365,7 @@ $("cal-file").addEventListener("change", async e => {
     if (typeof c.date !== "string" || isNaN(Date.parse(c.date))) c.date = new Date().toISOString();
     c.surface = surface();                  // goes to the surface the switch is set to
     store.set((c.kind === "mic" ? "rs-mic-" : "rs-cal-") + c.surface, JSON.stringify(c));
-    store.set("rs-use-" + c.surface, c.kind === "mic" ? "mic" : "ear");
+    store.set("rs-use-" + c.surface, c.kind === "mic" ? "mic" : "ear"); useOwn(c.surface);
     calMsg(`Loaded ${f.name} for the ${SURF_IN_TEXT[c.surface]}.`);
     soundSettingsChanged("calibration loaded from " + f.name);
   } catch (err) { calMsg("Couldn't load that file: " + err.message, true); }
@@ -1330,7 +1411,9 @@ $("btn-model").addEventListener("click", async () => {
   b.disabled = false;
 });
 $("cal-use").addEventListener("change", e => {
-  store.set("rs-use-" + surface(), e.target.value);
+  const s = surface();
+  if (e.target.value === "default") store.set("rs-default-" + s, "1");
+  else { store.set("rs-use-" + s, e.target.value); useOwn(s); }
   soundSettingsChanged("calibration in use: " + e.target.selectedOptions[0].textContent);
 });
 
@@ -1435,7 +1518,7 @@ async function micMeasure() {
     const heard = res.notes.filter(q => q.heard).length;
     if (heard < 8) throw new Error(`The microphone only picked up ${heard} of ${MIC_NOTES.length} notes. Move it closer (10-30 cm), make the room quieter, and check the controller's volume is 100% in Windows.`);
     const cal = micToCal(res, s, label);
-    const kept = store.set("rs-mic-" + s, JSON.stringify(cal)); store.set("rs-use-" + s, "mic");
+    const kept = store.set("rs-mic-" + s, JSON.stringify(cal)); store.set("rs-use-" + s, "mic"); useOwn(s);
     const rattly = cal.notes.filter(q => q.buzz).map(q => Math.round(midiHz(q.m)) + " Hz");
     $("mic-bar").style.width = "100%";
     micMsg(`Done: heard ${heard} of ${MIC_NOTES.length} notes` + (rattly.length ? `, rattle around ${rattly.join(", ")} (turned down)` : "")
@@ -1462,11 +1545,18 @@ if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) listMics(
 const AB = { a: null, b: null, opt: null, playing: false, src: null, bus: null };
 function abMsg(t, bad) { const m = $("ab-msg"); m.textContent = t || ""; m.className = "hint" + (bad ? " msg-bad" : ""); }
 function abVariants() {
-  const s = surface(), use = calChoice(s), k = eqStrength(s), mic = loadMic(s), ear = loadEar(s);
+  const s = surface(), use = calChoice(s), k = eqStrength(s, use), mic = loadMic(s), ear = loadEar(s);
   const b = +$("backing").value, cur = { use, strength: k, backing: b }, out = [];
-  const nm = u => u === "mic" ? "microphone calibration" : u === "ear" ? "by-ear calibration" : s === "table" ? "built-in table sound" : "no calibration";
-  if (use !== "none") out.push({ id: "cal", label: "Calibration on vs off", A: cur, B: { ...cur, use: "none" }, desc: `A = ${nm(use)}, B = ${nm("none")}` });
-  if (mic && ear) out.push({ id: "kind", label: "Microphone vs by-ear calibration", A: { ...cur, use: "mic" }, B: { ...cur, use: "ear" }, desc: "A = microphone calibration, B = by-ear calibration" });
+  const own = ownChoice(s), def = loadDefault(s);
+  if (def) {
+    const D = { use: "default", strength: eqStrength(s, "default"), backing: b }, O = { use: own, strength: eqStrength(s, own), backing: b };
+    const on = own === "mic" ? "your microphone calibration" : own === "ear" ? "your by-ear calibration" : "no calibration";
+    out.push(use === "default" ? { id: "default", label: "Default vs your own calibration", A: D, B: O, desc: `A = default calibration (now), B = ${on}` }
+                               : { id: "default", label: "Your own vs default calibration", A: O, B: D, desc: `A = ${on} (now), B = default calibration` });
+  }
+  const nm = u => u === "default" ? "default calibration" : u === "mic" ? "microphone calibration" : u === "ear" ? "by-ear calibration" : s === "table" ? "built-in table sound" : "no calibration";
+  if (use !== "none" && !(use === "default" && own === "none")) out.push({ id: "cal", label: "Calibration on vs off", A: cur, B: { ...cur, use: "none" }, desc: `A = ${nm(use)}, B = ${nm("none")}` });
+  if (mic && ear) out.push({ id: "kind", label: "Microphone vs by-ear calibration", A: { ...cur, use: "mic", strength: eqStrength(s, "mic") }, B: { ...cur, use: "ear", strength: eqStrength(s, "ear") }, desc: "A = microphone calibration, B = by-ear calibration" });
   if (eqCorrections().source !== "neutral") {
     const up = Math.min(2, +(k * 1.5).toFixed(2)), dn = Math.max(0.25, +(k * 0.6).toFixed(2));
     if (up > k) out.push({ id: "strong", label: "EQ: now vs stronger", A: cur, B: { ...cur, strength: up }, desc: `A = EQ ${Math.round(100 * k)}% (now), B = ${Math.round(100 * up)}%` });
@@ -1557,8 +1647,10 @@ function abKeep(w) {
   const o = AB.opt; if (!o) return;
   const v = w === "a" ? o.A : o.B, s = surface();
   abStop(); $("ab-run").hidden = true;
-  store.set("rs-use-" + s, v.use);
-  store.set("rs-eqstr-" + s, v.strength === 1 ? null : String(v.strength));
+  if (v.use === "default") store.set("rs-default-" + s, "1");
+  else { store.set("rs-use-" + s, v.use); useOwn(s); }
+  const d = v.use === "default" ? loadDefault(s) : null, base = d && +d.strength >= 0.25 && +d.strength <= 2 ? +d.strength : 1;
+  store.set((v.use === "default" ? "rs-eqstr-default-" : "rs-eqstr-") + s, v.strength === base ? null : String(v.strength));
   $("backing").value = v.backing; $("backing-v").textContent = v.backing + " dB";
   abMsg(`Kept ${w.toUpperCase()}. The whole song is being re-made that way.`);
   soundSettingsChanged(`A/B test: kept ${w.toUpperCase()} (${o.label}: ${o.desc})`);
@@ -1602,6 +1694,7 @@ if ("hid" in navigator) {
 
 // try to reconnect a previously allowed controller without a click (sound still needs one click)
 (async () => {
+  await fetchDefaults(); showCalState();          // before the saved song, so it's made with the right EQ
   await restoreSong();
   try {
     if ("hid" in navigator) {
@@ -1634,7 +1727,8 @@ if (document.documentElement.classList.contains("embed") && !framed && window.fr
 
 window.TS = { makeFFT, buildEQ, tableProcess, compress, highpass70, limitInPlace, renderSong, MotionLogic, reportBytes,
               eqCorrections, chainKey, validCal, loadCal, calPair, fetchModel, CAL, CAL_NOTES, CAL_CYCLE,
-              analyseMic, micToCal, toneAmp, MIC_NOTES, MIC_STEP, MIC_QUIET, MIC_AMP, calVoice, abVariants, abClip, AB };
+              analyseMic, micToCal, toneAmp, MIC_NOTES, MIC_STEP, MIC_QUIET, MIC_AMP, calVoice, abVariants, abClip, AB,
+              DEFAULTS, fetchDefaults, calChoice, ownChoice, eqStrength, abKeep };
 </script>
 </body>
 </html>

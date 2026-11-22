@@ -123,6 +123,8 @@
   .cal-dots { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
   .cal-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
   .cal-dots span.done { background: var(--ok); } .cal-dots span.now { background: var(--accent); }
+  .cal-h { font: 600 14px var(--mono); margin: 20px 0 6px; color: var(--ink); }
+  #mic-bar { height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
   @media (max-width: 480px) { #big { font-size: 20px; } .links { font-size: 11px; } button { padding: 12px 18px; } }
 </style>
 </head>
@@ -221,21 +223,34 @@
   </details>
 
   <details id="cal-box">
-    <summary>Calibrate (by ear)</summary>
+    <summary>Calibrate</summary>
     <div class="card">
-      <p style="margin:0 0 8px">Tunes the sound to whatever the controller sits on. You feel/hear a <b>reference beep</b>,
-        then a <b>test beep</b>. Move the slider until both are <b>equally loud</b>, then press Next.
-        11 beeps, about 2 minutes. Do it again any time the surface changes.</p>
-      <p class="hint" style="margin:0 0 10px">Press Start first (controller connected, sound output = controller).
-        Put the controller exactly where you'll play songs. The beeps only go to the controller's motors.</p>
-      <p style="margin:0 0 10px">Calibrating: <b id="cal-surface">Table</b> <span class="hint">(change it with the
+      <p style="margin:0 0 8px">Tunes the sound to whatever the controller sits on. Press <b>Start</b> first
+        (controller connected, sound output = controller) and put the controller exactly where you'll play songs.
+        The test sounds only go to the controller's motors.</p>
+      <p style="margin:0 0 4px">Calibrating: <b id="cal-surface">Table</b> <span class="hint">(change it with the
         3D-base switch above)</span><br><span class="hint" id="cal-status"></span></p>
+      <div class="row" style="margin:8px 0 4px">
+        <label for="cal-use" style="margin:0">Use</label>
+        <select class="pick" id="cal-use" aria-label="Which calibration to use"></select>
+      </div>
+
+      <h3 class="cal-h">Automatic, with a microphone</h3>
+      <p class="hint" style="margin:0 0 8px">Plays 25 short notes (about 20 seconds) and listens with the mic.
+        Put the mic about 30 cm from the controller, in the <b>same place every time</b>, and keep the room quiet.
+        The mic is only used during the measurement. Nothing is recorded or uploaded.</p>
+      <div class="row">
+        <select class="pick" id="mic-pick" aria-label="Microphone"><option value="">Default microphone</option></select>
+        <button id="btn-mic" type="button">Measure with microphone</button>
+      </div>
+      <div class="seek off" style="margin:10px 0 0; max-width:none; cursor:default"><div class="bar"><div id="mic-bar"></div></div></div>
+      <p class="hint" id="mic-msg" style="margin:4px 0 0" role="status"></p>
+
+      <h3 class="cal-h">By ear</h3>
+      <p class="hint" style="margin:0 0 8px">You feel/hear a <b>reference beep</b>, then a <b>test beep</b>. Move the
+        slider until both are <b>equally loud</b>, then press Next. 11 beeps, about 2 minutes.</p>
       <div class="row">
         <button id="btn-cal" type="button">Start calibration</button>
-        <button class="secondary" id="btn-cal-reset" type="button">Reset</button>
-        <button class="secondary" id="btn-cal-save" type="button">Save to file</button>
-        <button class="secondary" id="btn-cal-load" type="button">Load from file</button>
-        <input type="file" id="cal-file" accept=".json,application/json" hidden>
       </div>
       <p class="hint" id="cal-msg" style="margin:10px 0 0" role="status"></p>
       <div id="cal-run" hidden style="margin-top:14px">
@@ -256,6 +271,39 @@
           <button class="secondary" id="btn-cal-cancel" type="button">Cancel</button>
         </div>
       </div>
+      <h3 class="cal-h">Saved calibration</h3>
+      <div class="row">
+        <button class="secondary" id="btn-cal-reset" type="button">Delete</button>
+        <button class="secondary" id="btn-cal-save" type="button">Save to file</button>
+        <button class="secondary" id="btn-cal-load" type="button">Load from file</button>
+        <input type="file" id="cal-file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </details>
+
+  <details id="ab-box">
+    <summary>A/B test</summary>
+    <div class="card">
+      <p style="margin:0 0 8px">Hear two versions of the same part of your song and keep the better one.
+        Both versions are made equally loud, so only the sound differs.</p>
+      <div class="row">
+        <select class="pick" id="ab-what" aria-label="What to compare"></select>
+        <button id="btn-ab-make" type="button">Make A and B</button>
+      </div>
+      <p class="hint" id="ab-desc" style="margin:8px 0 0"></p>
+      <div id="ab-run" hidden style="margin-top:12px">
+        <div class="row">
+          <button class="secondary" id="btn-ab-a" type="button">▶ Play A</button>
+          <button class="secondary" id="btn-ab-b" type="button">▶ Play B</button>
+          <button class="secondary" id="btn-ab-alt" type="button">⇄ A, B, A, B…</button>
+          <button class="secondary" id="btn-ab-stop" type="button">■ Stop</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="btn-ab-keepa" type="button">Keep A</button>
+          <button id="btn-ab-keepb" type="button">Keep B</button>
+        </div>
+      </div>
+      <p class="hint" id="ab-msg" style="margin:10px 0 0" role="status"></p>
     </div>
   </details>
 
@@ -277,9 +325,12 @@
         <li>No sound at all? In Windows, set the <i>DualSense Wireless Controller</i> speaker volume to 100%.</li>
         <li><b>3D-printed base:</b> download the model above, print it, put the controller face up in the middle of its
           flat top, and turn on the <i>3D-printed base</i> switch.</li>
-        <li><b>Calibrate (by ear)</b> once for each surface: press Start, open <i>Calibrate</i>, press
-          <i>Start calibration</i> and match each test beep to the reference beep. It's saved in this browser and
-          applied to the song by itself. <i>Save to file</i> keeps a copy; <i>Reset</i> goes back to the default.</li>
+        <li><b>Calibrate</b> once for each surface: press Start, open <i>Calibrate</i>, then either
+          <i>Measure with microphone</i> (20 seconds, mic about 30 cm away, same mic and spot every time) or
+          <i>Start calibration</i> by ear. It's saved in this browser and applied to the song by itself.
+          <i>Save to file</i> keeps a copy; <i>Delete</i> goes back to the default.</li>
+        <li><b>A/B test:</b> load a song, open <i>A/B test</i>, pick what to compare, press <i>Make A and B</i>,
+          listen, then <i>Keep A</i> or <i>Keep B</i>. Nothing is uploaded anywhere.</li>
       </ol>
     </div>
   </details>
@@ -373,50 +424,74 @@ function validCal(c) {
   return !!c && c.v === 1 && Array.isArray(c.notes) && c.notes.length >= 3 && c.notes.length <= 64 &&
     c.notes.every(n => n && Number.isFinite(n.m) && Number.isFinite(n.adj) && n.m >= 24 && n.m <= 96 && Math.abs(n.adj) <= 40);
 }
-function loadCal(s = surface()) {
-  try { const c = JSON.parse(store.get("rs-cal-" + s)); return validCal(c) ? c : null; } catch (e) { return null; }
+function parseCal(k) { try { const c = JSON.parse(store.get(k)); return validCal(c) ? c : null; } catch (e) { return null; } }
+// two kinds of calibration per surface: by ear (rs-cal-*) and automatic with a microphone (rs-mic-*)
+const loadEar = (s = surface()) => { const c = parseCal("rs-cal-" + s); return c && c.kind !== "mic" ? c : null; };
+const loadMic = (s = surface()) => { const c = parseCal("rs-mic-" + s); return c && c.kind === "mic" ? c : null; };
+/** Which calibration this surface uses: "mic", "ear" or "none" (the user's choice, else the newest kind there is). */
+function calChoice(s = surface()) {
+  const u = store.get("rs-use-" + s), mic = loadMic(s), ear = loadEar(s);
+  if (u === "none") return "none";
+  if (u === "mic" && mic) return "mic";
+  if (u === "ear" && ear) return "ear";
+  if (mic && ear) return mic.date > ear.date ? "mic" : "ear";
+  return mic ? "mic" : ear ? "ear" : "none";
 }
+function loadCal(s = surface(), use = calChoice(s)) { return use === "mic" ? loadMic(s) : use === "ear" ? loadEar(s) : null; }
+/** How strongly the EQ is applied (1 = as measured). Changed by the A/B test. */
+function eqStrength(s = surface()) { const v = parseFloat(store.get("rs-eqstr-" + s)); return v >= 0.25 && v <= 2 ? v : 1; }
+let EQ_OVERRIDE = null;                     // A/B clips: {use, strength} instead of the saved settings
 
 /** EQ corrections in dB per semitone (MIDI 33..84) for the surface in use. */
 const EQ_MIDI0 = 33, EQ_N = 52;
-function eqCorrections() {
-  const fm = [], cm = [], cal = loadCal();
+function eqCorrections(opt = {}) {
+  const s = surface(), use = opt.use || calChoice(s), strength = opt.strength || eqStrength(s);
+  const fm = [], cal = loadCal(s, use);
+  let cm = [], source;
   for (let i = 0; i < EQ_N; i++) fm.push(midiHz(EQ_MIDI0 + i));
   const median = a => { a = a.slice().sort((x, y) => x - y);
     return a.length % 2 ? a[(a.length - 1) / 2] : 0.5 * (a[a.length / 2 - 1] + a[a.length / 2]); };
-  if (cal) {                                // by ear: "test beep needed +X dB to match" = that note plays X dB weak
-    const heard = cal.notes.filter(n => !n.none).map(n => n.adj).concat([0]);
-    const mid = median(heard);              // "can't hear it at all": no boost, no cut (boosting a dead note only wastes power)
+  const lineAt = (pts, m, keys) => {        // straight lines between measured notes, flat past the ends
+    if (m <= pts[0].m) return pts[0];
+    if (m >= pts[pts.length - 1].m) return pts[pts.length - 1];
+    let i = 0; while (pts[i + 1].m < m) i++;
+    const t = (m - pts[i].m) / (pts[i + 1].m - pts[i].m), r = {};
+    for (const k of keys) r[k] = pts[i][k] * (1 - t) + pts[i + 1][k] * t;
+    return r;
+  };
+  if (cal && cal.kind === "mic") {          // microphone: same method as the built-in table measurement
+    const mid = median(cal.notes.filter(n => !n.none).map(n => n.adj));
+    const pts = cal.notes.map(n => ({ m: n.m, adj: n.none ? mid : n.adj,
+      harm: n.none || !Number.isFinite(n.harm) ? 1 : n.harm })).sort((a, b) => a.m - b.m);
+    const raw = fm.map((_, i) => lineAt(pts, EQ_MIDI0 + i, ["adj", "harm"]));
+    const med = median(raw.filter((_, i) => fm[i] > 95 && fm[i] < 520).map(r => r.adj));
+    for (const r of raw) cm.push(Math.min(5, Math.max(-10, 0.5 * (r.adj - med))) + Math.min(0, Math.max(-6, (r.harm - 0.5) * 12)));
+    source = "mic";
+  } else if (cal) {                         // by ear: "test beep needed +X dB to match" = that note plays X dB weak
+    const mid = median(cal.notes.filter(n => !n.none).map(n => n.adj).concat([0]));
     const pts = cal.notes.map(n => ({ m: n.m, adj: n.none ? mid : n.adj, buzz: n.buzz && !n.none ? 1 : 0 }))
       .concat([{ m: cal.ref || CAL_REF, adj: 0, buzz: 0 }]).sort((a, b) => a.m - b.m);
-    const at = m => {                       // straight lines between the beeps, flat past the ends
-      if (m <= pts[0].m) return pts[0];
-      if (m >= pts[pts.length - 1].m) return pts[pts.length - 1];
-      let i = 0; while (pts[i + 1].m < m) i++;
-      const t = (m - pts[i].m) / (pts[i + 1].m - pts[i].m);
-      return { adj: pts[i].adj * (1 - t) + pts[i + 1].adj * t, buzz: pts[i].buzz * (1 - t) + pts[i + 1].buzz * t };
-    };
-    const raw = fm.map((_, i) => at(EQ_MIDI0 + i));
+    const raw = fm.map((_, i) => lineAt(pts, EQ_MIDI0 + i, ["adj", "buzz"]));
     const med = median(raw.filter((_, i) => fm[i] > 95 && fm[i] < 520).map(r => r.adj));
     for (const r of raw) cm.push(Math.min(6, Math.max(-12, r.adj - med)) - 5 * r.buzz);
-    return { fm, cm, source: "calibrated" };
-  }
-  if (surface() === "table") {              // built-in measurement of the original table (unchanged)
+    source = "ear";
+  } else if (s === "table") {               // built-in measurement of the original table (unchanged)
     const target = median(NOTEMAP.level.filter((_, i) => fm[i] > 95 && fm[i] < 520));
     for (let i = 0; i < EQ_N; i++) {
       let c = Math.min(5, Math.max(-10, 0.5 * (target - NOTEMAP.level[i])));
       c += Math.min(0, Math.max(-6, (NOTEMAP.harm[i] - 0.5) * 12));
       cm.push(c);
     }
-    return { fm, cm, source: "built-in" };
-  }
-  return { fm, cm: fm.map(() => 0), source: "neutral" };   // base, not calibrated yet
+    source = "built-in";
+  } else { cm = fm.map(() => 0); source = "neutral"; }   // base, not calibrated yet
+  if (strength !== 1) cm = cm.map(c => c * strength);
+  return { fm, cm, source, use: cal ? use : "none", strength };
 }
 
 /** Per-bin gain: band-pass 95-600 Hz (zero-phase, like filtfilt), surface EQ (built-in note map or a
  *  by-ear calibration), rattle-prone notes cut, and a gentle low shelf (center bass/kick down). */
 function buildEQ(N, sr) {
-  const { fm, cm } = eqCorrections(), n = fm.length;
+  const { fm, cm } = eqCorrections(EQ_OVERRIDE || {}), n = fm.length;
   const sm = cm.map((v, i) => 0.25 * cm[Math.max(0, i - 1)] + 0.5 * v + 0.25 * cm[Math.min(n - 1, i + 1)]);
   const interp = f => {
     if (f <= fm[0]) return sm[0];
@@ -442,8 +517,8 @@ const RATTLE_CUT = false;
 const CHAIN_VERSION = 3;
 // what a saved song was made with: processing version + surface + calibration (re-made when any of it changes)
 function chainKey() {
-  const c = loadCal();
-  return surface() === "table" && !c ? CHAIN_VERSION : `${CHAIN_VERSION}|${surface()}|${c ? c.date : "neutral"}`;
+  const s = surface(), use = calChoice(s), c = loadCal(s, use), k = eqStrength(s);
+  return s === "table" && !c && k === 1 ? CHAIN_VERSION : `${CHAIN_VERSION}|${s}|${use}|${c ? c.date : "-"}|${k}`;
 }
 // Where the controller buzzes against the table instead of playing the tone (voice-only test, "version 3"):
 // about 130-190 Hz and 280-365 Hz turned down 10 dB, everything above 500 Hz 12 dB. Soft edges.
@@ -934,7 +1009,7 @@ function refresh() {
   drawSeek();
 }
 setInterval(() => { if (A.playing) refresh(); }, 250);
-P.motion.canPlay = () => !!(A.buffer && A.ready) && !CAL.active;   // no song while calibrating
+P.motion.canPlay = () => !!(A.buffer && A.ready) && !CAL.active && !MIC.running && !AB.playing;   // no song while testing
 
 $("btn-start").addEventListener("click", async () => {
   ensureContext();                                     // inside the click: allowed to start audio
@@ -1007,7 +1082,8 @@ $("file").addEventListener("change", async e => {
   e.target.value = "";
 });
 $("btn-test").addEventListener("click", () => {
-  if (CAL.active) { $("cal-box").open = true; calMsg("Finish or cancel the calibration first.", true); return; }
+  if (CAL.active || MIC.running) { $("cal-box").open = true; calMsg("Finish or cancel the calibration first.", true); return; }
+  abStop();
   ensureContext();
   const now = performance.now() / 1000;
   if (A.playing) { pause(); P.motion.stopped(now); lastStop = "paused with the button"; }
@@ -1034,17 +1110,25 @@ const CAL_CYCLE = CAL_BEEP + CAL_GAP + CAL_BEEP + CAL_REST;                     
 function calMsg(text, bad) { const m = $("cal-msg"); m.textContent = text || ""; m.className = "hint" + (bad ? " msg-bad" : ""); }
 
 function showCalState() {
-  const s = surface(), cal = loadCal(), src = eqCorrections().source;
-  const when = cal ? new Date(cal.date).toLocaleString() : "";
+  const s = surface(), use = calChoice(s), cal = loadCal(s, use), src = eqCorrections().source;
+  const mic = loadMic(s), ear = loadEar(s), k = eqStrength(s), when = c => new Date(c.date).toLocaleString();
   $("use-base").checked = s === "base";
   $("cal-surface").textContent = SURF_NAMES[s];
-  $("cal-status").textContent = src === "calibrated" ? `Using your calibration from ${when}.`
-    : src === "built-in" ? "Not calibrated yet: using the built-in measurement of a table."
-    : "Not calibrated yet: the sound is neutral. Calibrate it once for the best sound.";
+  $("cal-status").textContent = (src === "mic" ? `Using the microphone calibration from ${when(cal)}.`
+    : src === "ear" ? `Using the by-ear calibration from ${when(cal)}.`
+    : src === "built-in" ? "No calibration in use: the built-in measurement of a table."
+    : "No calibration in use: the sound is neutral. Calibrate it once for the best sound.")
+    + (k !== 1 ? ` EQ strength ${Math.round(100 * k)}% (picked in the A/B test).` : "");
+  const sel = $("cal-use");
+  sel.innerHTML = (mic ? `<option value="mic">Microphone calibration (${when(mic)})</option>` : "")
+    + (ear ? `<option value="ear">By-ear calibration (${when(ear)})</option>` : "")
+    + `<option value="none">${s === "table" ? "No calibration (built-in table sound)" : "No calibration (neutral sound)"}</option>`;
+  sel.value = use; sel.disabled = !mic && !ear;
   $("base-state").textContent = s !== "base" ? "Off: the sound is set up for a table."
-    : cal ? `On: using your base calibration from ${when}.`
-    : "On, but the base isn't calibrated yet. Press Start, then open “Calibrate (by ear)” below. It takes about 2 minutes.";
+    : cal ? `On: using your ${use === "mic" ? "microphone" : "by-ear"} calibration of the base from ${when(cal)}.`
+    : "On, but the base isn't calibrated yet. Press Start, then open “Calibrate” below (20 seconds with a microphone).";
   $("btn-cal-reset").disabled = !cal; $("btn-cal-save").disabled = !cal;
+  abOptions();
 }
 
 /** Surface or calibration changed: re-make the loaded song with the new EQ. */
@@ -1129,7 +1213,8 @@ function calStart() {
   const why = calCanRun();
   if (why) { calMsg(why, true); return; }
   if (A.playing) { pause(); P.motion.stopped(performance.now() / 1000); lastStop = "paused for calibration"; refresh(); }
-  const old = loadCal();                    // re-calibrating starts from the last answers
+  abStop();
+  const old = loadEar();                    // re-calibrating starts from the last answers
   CAL.notes = CAL_NOTES.map(m => {
     const o = old && old.notes.find(x => x.m === m);
     return { m, adj: o ? Math.max(-18, Math.min(12, Math.round(o.adj))) : 0, buzz: !!(o && o.buzz), none: !!(o && o.none) };
@@ -1147,6 +1232,7 @@ function calFinish() {
                 notes: CAL.notes.map(n => ({ m: n.m, adj: n.adj, buzz: n.buzz, none: n.none })) };
   calEnd();
   const kept = store.set("rs-cal-" + cal.surface, JSON.stringify(cal));
+  store.set("rs-use-" + cal.surface, "ear");
   calMsg(kept ? "Saved. Songs now use this calibration."
               : "Using it now, but this browser won't keep it after closing. Press “Save to file” to keep a copy.", !kept);
   soundSettingsChanged("calibration saved for: " + SURF_NAMES[cal.surface]);
@@ -1159,6 +1245,7 @@ function saveBlob(blob, name) {
 
 $("use-base").addEventListener("change", e => {
   if (CAL.active) { calEnd(); calMsg("Calibration cancelled because the surface changed."); }
+  MIC.running = false; abStop(); $("ab-run").hidden = true;
   store.set("rs-surface", e.target.checked ? "base" : "table");
   soundSettingsChanged(e.target.checked ? "surface: 3D-printed base" : "surface: table");
 });
@@ -1177,15 +1264,16 @@ $("btn-cal-back").addEventListener("click", () => { if (CAL.i > 0) calGo(-1); })
 $("btn-cal-next").addEventListener("click", () => { if (CAL.i < CAL.notes.length - 1) calGo(1); else calFinish(); });
 $("btn-cal-cancel").addEventListener("click", () => { calEnd(); calMsg("Cancelled. Nothing changed."); log("calibration cancelled"); });
 $("btn-cal-reset").addEventListener("click", () => {
-  if (!loadCal() || !confirm(`Forget the calibration for the ${SURF_IN_TEXT[surface()]}?`)) return;
-  store.set("rs-cal-" + surface(), null);
+  const use = calChoice();
+  if (!loadCal() || !confirm(`Delete the ${use === "mic" ? "microphone" : "by-ear"} calibration for the ${SURF_IN_TEXT[surface()]}?`)) return;
+  store.set((use === "mic" ? "rs-mic-" : "rs-cal-") + surface(), null); store.set("rs-use-" + surface(), null);
   calMsg("Calibration removed. Back to the default sound.");
   soundSettingsChanged("calibration reset for: " + SURF_NAMES[surface()]);
 });
 $("btn-cal-save").addEventListener("click", () => {
   const c = loadCal(); if (!c) return;
   saveBlob(new Blob([JSON.stringify(c, null, 1)], { type: "application/json" }),
-           `rumblesound-calibration-${surface()}-${String(c.date).slice(0, 10)}.json`);
+           `rumblesound-${c.kind === "mic" ? "mic" : "by-ear"}-calibration-${surface()}-${String(c.date).slice(0, 10)}.json`);
 });
 $("btn-cal-load").addEventListener("click", () => $("cal-file").click());
 $("cal-file").addEventListener("change", async e => {
@@ -1195,7 +1283,8 @@ $("cal-file").addEventListener("change", async e => {
     if (!validCal(c)) throw new Error("it isn't a RumbleSound calibration file");
     if (typeof c.date !== "string" || isNaN(Date.parse(c.date))) c.date = new Date().toISOString();
     c.surface = surface();                  // goes to the surface the switch is set to
-    store.set("rs-cal-" + c.surface, JSON.stringify(c));
+    store.set((c.kind === "mic" ? "rs-mic-" : "rs-cal-") + c.surface, JSON.stringify(c));
+    store.set("rs-use-" + c.surface, c.kind === "mic" ? "mic" : "ear");
     calMsg(`Loaded ${f.name} for the ${SURF_IN_TEXT[c.surface]}.`);
     soundSettingsChanged("calibration loaded from " + f.name);
   } catch (err) { calMsg("Couldn't load that file: " + err.message, true); }
@@ -1240,6 +1329,250 @@ $("btn-model").addEventListener("click", async () => {
   } catch (e) { modelMsg(e.message, "msg-bad"); log("3D model download:", e.message); }
   b.disabled = false;
 });
+$("cal-use").addEventListener("change", e => {
+  store.set("rs-use-" + surface(), e.target.value);
+  soundSettingsChanged("calibration in use: " + e.target.selectedOptions[0].textContent);
+});
+
+/* ============================== automatic calibration (microphone) ============= */
+// Plays 25 notes through the motors and listens with a microphone: same kind of measurement as the
+// built-in table map (level per note + how "clean" the note is, low = rattle). Audio stays in memory.
+const MIC = { running: false };
+const MIC_NOTES = []; for (let m = 36; m <= 84; m += 2) MIC_NOTES.push(m);     // 65 Hz ... 1047 Hz
+const MIC_AMP = 0.5, MIC_STEP = 0.7, MIC_QUIET = 1.5;                       // tone = CAL_BEEP (0.5 s)
+function micMsg(t, cls) { const m = $("mic-msg"); m.textContent = t || ""; m.className = "hint" + (cls ? " " + cls : ""); }
+async function listMics() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices())
+      .filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+    const sel = $("mic-pick"), want = sel.value || store.get("rs-mic-dev") || "";
+    sel.innerHTML = `<option value="">Default microphone</option>` + devs.map(d =>
+      `<option value="${d.deviceId.replace(/"/g, "")}">${(d.label || "Microphone").replace(/[<>&"]/g, "")}</option>`).join("");
+    if ([...sel.options].some(o => o.value === want)) sel.value = want;
+  } catch (e) {}
+}
+/** Amplitude of frequency f in x[a .. a+n) (Hann window, Goertzel-style). */
+function toneAmp(x, a, n, f, sr) {
+  const w = 2 * Math.PI * f / sr; let re = 0, im = 0, ws = 0;
+  for (let i = 0; i < n; i++) {
+    const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)), v = x[a + i] * h;
+    re += v * Math.cos(w * i); im -= v * Math.sin(w * i); ws += h;
+  }
+  return 2 * Math.hypot(re, im) / ws;
+}
+/** x = recording, idx(t) = sample index of audio-clock time t, t0 = first note. */
+function analyseMic(x, sr, idx, t0) {
+  const W = Math.round(0.2 * sr);
+  const rms = a => { let e = 0; for (let i = 0; i < W; i++) e += x[a + i] * x[a + i]; return Math.sqrt(e / W); };
+  const quiet = [];
+  for (let a = Math.max(0, idx(t0 - MIC_QUIET + 0.15)); a + W <= idx(t0 - 0.1); a += Math.round(0.1 * sr)) quiet.push(a);
+  if (!quiet.length) throw new Error("The recording started too late. Try again.");
+  const noiseRms = Math.min(...quiet.map(rms));
+  const notes = MIC_NOTES.map((m, k) => {
+    const f = midiHz(m), t = t0 + k * MIC_STEP;
+    let amp = 0, at = -1;
+    for (let dt = -0.1; dt <= 0.55; dt += 0.025) {      // the mic hears it a bit late: search around the note
+      const a = idx(t + dt); if (a < 0 || a + W > x.length) continue;
+      const v = toneAmp(x, a, W, f, sr); if (v > amp) { amp = v; at = a; }
+    }
+    let noise = 0; for (const a of quiet) noise = Math.max(noise, toneAmp(x, a, W, f, sr));
+    const tot = at >= 0 ? rms(at) : 0;
+    const harm = Math.max(0, Math.min(1, (amp * amp / 2) / Math.max(1e-12, tot * tot - noiseRms * noiseRms)));
+    return { m, amp, noise, harm, heard: amp > 2 * noise && amp > 1e-5 };
+  });
+  return { notes, noiseRms };
+}
+const medianOf = a => { a = a.slice().sort((x, y) => x - y); return a.length % 2 ? a[(a.length - 1) / 2] : 0.5 * (a[a.length / 2 - 1] + a[a.length / 2]); };
+/** Turn an analysis into a saved calibration (also used by the offline check). */
+function micToCal(res, s, label) {
+  const heard = res.notes.filter(n => n.heard), lv = n => 20 * Math.log10(n.amp), med = medianOf(heard.map(lv));
+  return { v: 1, kind: "mic", surface: s, date: new Date().toISOString(), mic: label,
+    notes: res.notes.map(n => ({ m: n.m, adj: n.heard ? +Math.max(-39, Math.min(39, med - lv(n))).toFixed(2) : 0,
+      harm: +n.harm.toFixed(3), none: !n.heard, buzz: n.heard && n.harm < 0.4 })) };
+}
+async function micMeasure() {
+  if (MIC.running) return;
+  const why = calCanRun(); if (why) { micMsg(why, "msg-bad"); return; }
+  if (CAL.active) { micMsg("Finish or cancel the by-ear calibration first.", "msg-bad"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { micMsg("This browser can't use a microphone on this page.", "msg-bad"); return; }
+  if (A.playing) { pause(); P.motion.stopped(performance.now() / 1000); lastStop = "paused for calibration"; refresh(); }
+  abStop();
+  MIC.running = true; $("btn-mic").disabled = true; $("mic-bar").style.width = "0";
+  const ctx = ensureContext(), s = surface(), dev = $("mic-pick").value;
+  let stream = null, srcN = null, proc = null, mute = null, bus = null;
+  try {
+    micMsg("Asking for the microphone…");
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev ? { exact: dev } : undefined,
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+      throw new Error(e.name === "NotAllowedError" ? "The microphone was blocked. Click the icon left of the web address, allow the microphone, then try again."
+        : "Couldn't open the microphone (" + e.message + "). Check it's plugged in and picked above.");
+    }
+    const label = (stream.getAudioTracks()[0] || {}).label || "microphone";
+    await listMics(); if (dev) store.set("rs-mic-dev", dev);
+    srcN = ctx.createMediaStreamSource(stream);
+    proc = ctx.createScriptProcessor(4096, 1, 1); mute = ctx.createGain(); mute.gain.value = 0;   // muted: the mic is never heard
+    srcN.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    const chunks = [];
+    proc.onaudioprocess = e => chunks.push({ t: e.playbackTime, d: new Float32Array(e.inputBuffer.getChannelData(0)) });
+    bus = ctx.createGain(); bus.connect(A.master);                  // test notes: motors only
+    const t0 = ctx.currentTime + MIC_QUIET + 0.3;
+    MIC_NOTES.forEach((m, k) => calVoice(ctx, bus, midiHz(m), MIC_AMP, t0 + k * MIC_STEP));
+    const tEnd = t0 + MIC_NOTES.length * MIC_STEP + 0.7, tBeg = ctx.currentTime;
+    micMsg(`Measuring with ${label}… keep quiet for about ${Math.round(tEnd - tBeg)} seconds.`);
+    while (ctx.currentTime < tEnd) {
+      if (!MIC.running) throw new Error("Stopped.");
+      $("mic-bar").style.width = (100 * (ctx.currentTime - tBeg) / (tEnd - tBeg)).toFixed(1) + "%";
+      await new Promise(r => setTimeout(r, 100));
+    }
+    proc.onaudioprocess = null;
+    const sr = ctx.sampleRate, n = chunks.reduce((a, c) => a + c.d.length, 0);
+    if (n < sr * 3) throw new Error("The microphone sent no sound. Check it's plugged in and picked above.");
+    const x = new Float32Array(n); let o = 0; for (const c of chunks) { x.set(c.d, o); o += c.d.length; }
+    const T0 = chunks[0].t - 4096 / sr;                            // audio-clock time of the first recorded sample
+    const res = analyseMic(x, sr, t => Math.round((t - T0) * sr), t0);
+    const heard = res.notes.filter(q => q.heard).length;
+    if (heard < 8) throw new Error(`The microphone only picked up ${heard} of ${MIC_NOTES.length} notes. Move it closer (10-30 cm), make the room quieter, and check the controller's volume is 100% in Windows.`);
+    const cal = micToCal(res, s, label);
+    const kept = store.set("rs-mic-" + s, JSON.stringify(cal)); store.set("rs-use-" + s, "mic");
+    const rattly = cal.notes.filter(q => q.buzz).map(q => Math.round(midiHz(q.m)) + " Hz");
+    $("mic-bar").style.width = "100%";
+    micMsg(`Done: heard ${heard} of ${MIC_NOTES.length} notes` + (rattly.length ? `, rattle around ${rattly.join(", ")} (turned down)` : "")
+      + (kept ? ". Songs now use this calibration." : ". This browser won't keep it after closing: press “Save to file”."), kept ? "msg-ok" : "msg-bad");
+    log("mic calibration (" + label + "):", cal.notes.map(q => `${Math.round(midiHz(q.m))}Hz ${q.none ? "-" : (-q.adj).toFixed(1) + "dB"}${q.buzz ? "*" : ""}`).join(" "));
+    await soundSettingsChanged("microphone calibration saved for: " + SURF_NAMES[s]);
+  } catch (e) { micMsg(e.message, "msg-bad"); log("mic calibration:", e.message); }
+  finally {
+    if (proc) { proc.onaudioprocess = null; try { proc.disconnect(); } catch (e) {} }
+    if (srcN) try { srcN.disconnect(); } catch (e) {}
+    if (stream) stream.getTracks().forEach(t => t.stop());           // microphone off again
+    if (bus) { const t = ctx.currentTime; bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(0, t + 0.03);
+               setTimeout(() => { try { bus.disconnect(); } catch (e) {} }, 300); }
+    if (mute) setTimeout(() => { try { mute.disconnect(); } catch (e) {} }, 300);
+    MIC.running = false; $("btn-mic").disabled = false;
+  }
+}
+$("btn-mic").addEventListener("click", () => { ensureContext(); micMeasure(); });
+$("mic-pick").addEventListener("change", e => store.set("rs-mic-dev", e.target.value || null));
+if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) listMics();
+
+/* ============================== A/B test ======================================== */
+// Two versions of ~14 s of the loaded song, made equally loud, played through the motors.
+const AB = { a: null, b: null, opt: null, playing: false, src: null, bus: null };
+function abMsg(t, bad) { const m = $("ab-msg"); m.textContent = t || ""; m.className = "hint" + (bad ? " msg-bad" : ""); }
+function abVariants() {
+  const s = surface(), use = calChoice(s), k = eqStrength(s), mic = loadMic(s), ear = loadEar(s);
+  const b = +$("backing").value, cur = { use, strength: k, backing: b }, out = [];
+  const nm = u => u === "mic" ? "microphone calibration" : u === "ear" ? "by-ear calibration" : s === "table" ? "built-in table sound" : "no calibration";
+  if (use !== "none") out.push({ id: "cal", label: "Calibration on vs off", A: cur, B: { ...cur, use: "none" }, desc: `A = ${nm(use)}, B = ${nm("none")}` });
+  if (mic && ear) out.push({ id: "kind", label: "Microphone vs by-ear calibration", A: { ...cur, use: "mic" }, B: { ...cur, use: "ear" }, desc: "A = microphone calibration, B = by-ear calibration" });
+  if (eqCorrections().source !== "neutral") {
+    const up = Math.min(2, +(k * 1.5).toFixed(2)), dn = Math.max(0.25, +(k * 0.6).toFixed(2));
+    if (up > k) out.push({ id: "strong", label: "EQ: now vs stronger", A: cur, B: { ...cur, strength: up }, desc: `A = EQ ${Math.round(100 * k)}% (now), B = ${Math.round(100 * up)}%` });
+    if (dn < k) out.push({ id: "gentle", label: "EQ: now vs gentler", A: cur, B: { ...cur, strength: dn }, desc: `A = EQ ${Math.round(100 * k)}% (now), B = ${Math.round(100 * dn)}%` });
+  }
+  if (!SRC || SRC.kind !== "mono") {
+    if (b > -20) out.push({ id: "voice", label: "Voice: now vs louder", A: cur, B: { ...cur, backing: Math.max(-20, b - 6) }, desc: `A = music ${b} dB (now), B = ${Math.max(-20, b - 6)} dB (more voice)` });
+    if (b < 0) out.push({ id: "music", label: "Voice: now vs more music", A: cur, B: { ...cur, backing: Math.min(0, b + 6) }, desc: `A = music ${b} dB (now), B = ${Math.min(0, b + 6)} dB (more music)` });
+  }
+  return out;
+}
+function abOptions() {
+  const sel = $("ab-what"), was = sel.value, opts = abVariants();
+  sel.innerHTML = opts.map(o => `<option value="${o.id}">${o.label}</option>`).join("");
+  if (opts.some(o => o.id === was)) sel.value = was;
+  const o = opts.find(x => x.id === sel.value);
+  $("ab-desc").textContent = o ? o.desc : "";
+}
+function abStop() {
+  AB.playing = false;
+  const s = AB.src, bus = AB.bus; AB.src = null; AB.bus = null;
+  if (bus && A.ctx) {
+    const t = A.ctx.currentTime;
+    bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(0, t + 0.03);
+    if (s) { s.onended = null; try { s.stop(t + 0.05); } catch (e) {} }
+    setTimeout(() => { try { bus.disconnect(); } catch (e) {} }, 300);
+  }
+  if (!$("ab-run").hidden) abMsg("Pick the one that sounds better: Keep A or Keep B.");
+}
+async function abClip(v, st, len) {          // render one version of SRC[st, st+len) seconds
+  const sr = SRC.sr, a = Math.round(st * sr), b = Math.min(SRC.L.length, a + Math.round(len * sr));
+  EQ_OVERRIDE = { use: v.use, strength: v.strength };
+  try {
+    if (SRC.kind === "stems") {
+      const g = Math.pow(10, v.backing / 20), mix = new Float32Array(b - a);
+      for (let i = 0; i < mix.length; i++) mix[i] = SRC.L[a + i] + g * SRC.R[a + i];
+      return await renderSong(mix, mix, sr, 0);
+    }
+    if (SRC.kind === "mono") { const L = SRC.L.subarray(a, b); return await renderSong(L, L, sr, 0); }
+    return await renderSong(SRC.L.subarray(a, b), SRC.R.subarray(a, b), sr, v.backing);
+  } finally { EQ_OVERRIDE = null; }
+}
+async function abMake() {
+  if (!SRC) { abMsg("Choose a song first: one from Ready songs, a stems FLAC or a stereo song.", true); return; }
+  if (CAL.active || MIC.running) { abMsg("Finish the calibration first.", true); return; }
+  const opt = abVariants().find(o => o.id === $("ab-what").value); if (!opt) return;
+  abStop(); $("btn-ab-make").disabled = true; $("ab-run").hidden = true; abMsg("Making A and B…");
+  try {
+    const dur = SRC.L.length / SRC.sr, len = Math.min(14, dur), pos = A.buffer ? position() : 0;
+    const st = Math.max(0, Math.min(dur - len, pos > 5 ? pos : Math.min(30, dur * 0.3)));
+    const xa = await abClip(opt.A, st, len), xb = await abClip(opt.B, st, len);
+    const rms = x => { let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; return Math.sqrt(e / x.length) || 1e-9; };
+    const peak = x => { let p = 0; for (let i = 0; i < x.length; i++) p = Math.max(p, Math.abs(x[i])); return p; };
+    let ga = 1, gb = rms(xa) / rms(xb);                             // same loudness: only the sound differs
+    const over = Math.max(peak(xa) * ga, peak(xb) * gb) / 0.98; if (over > 1) { ga /= over; gb /= over; }
+    const buf = (x, g) => {
+      const fo = Math.round(0.04 * SRC.sr), y = new Float32Array(x.length);
+      for (let i = 0; i < x.length; i++) y[i] = x[i] * g * Math.min(1, i / fo, (x.length - 1 - i) / fo);
+      const B = new AudioBuffer({ length: y.length, sampleRate: SRC.sr, numberOfChannels: 1 }); B.copyToChannel(y, 0); return B;
+    };
+    AB.a = buf(xa, ga); AB.b = buf(xb, gb); AB.opt = opt;
+    $("ab-run").hidden = false;
+    abMsg(`Ready: ${fmt(st)}-${fmt(st + len)} of ${SRC.name}. ${opt.desc}. Play both, then keep the better one.`);
+    log("A/B made:", opt.label, "|", opt.desc);
+  } catch (e) { abMsg("Couldn't make A and B: " + e.message, true); log(e.stack || e); }
+  $("btn-ab-make").disabled = false;
+}
+function abPlay(seq) {                       // "a", "b" or "alt" (A, B, A, B ...)
+  if (!AB.a) return;
+  const why = calCanRun(); if (why) { abMsg(why, true); return; }
+  abStop();
+  if (A.playing) { pause(); P.motion.stopped(performance.now() / 1000); lastStop = "paused for the A/B test"; refresh(); }
+  const ctx = ensureContext(), bus = ctx.createGain(); bus.connect(A.master);
+  AB.bus = bus; AB.playing = true;
+  let k = 0;
+  const next = () => {
+    if (!AB.playing || AB.bus !== bus) return;
+    if (seq !== "alt" && k > 0) { AB.playing = false; abMsg("Pick the one that sounds better: Keep A or Keep B."); return; }
+    const w = seq === "alt" ? (k % 2 ? "b" : "a") : seq; k++;
+    const s = ctx.createBufferSource(); s.buffer = AB[w]; s.connect(bus);
+    s.onended = () => { if (AB.src === s) { AB.src = null; setTimeout(next, 700); } };
+    s.start(); AB.src = s;
+    abMsg(`Playing ${w.toUpperCase()}` + (seq === "alt" ? " (then the other one, until you press Stop)" : ""));
+  };
+  next();
+}
+function abKeep(w) {
+  const o = AB.opt; if (!o) return;
+  const v = w === "a" ? o.A : o.B, s = surface();
+  abStop(); $("ab-run").hidden = true;
+  store.set("rs-use-" + s, v.use);
+  store.set("rs-eqstr-" + s, v.strength === 1 ? null : String(v.strength));
+  $("backing").value = v.backing; $("backing-v").textContent = v.backing + " dB";
+  abMsg(`Kept ${w.toUpperCase()}. The whole song is being re-made that way.`);
+  soundSettingsChanged(`A/B test: kept ${w.toUpperCase()} (${o.label}: ${o.desc})`);
+}
+$("ab-what").addEventListener("change", () => { abStop(); $("ab-run").hidden = true; abOptions(); abMsg(""); });
+$("btn-ab-make").addEventListener("click", () => { ensureContext(); abMake(); });
+$("btn-ab-a").addEventListener("click", () => abPlay("a"));
+$("btn-ab-b").addEventListener("click", () => abPlay("b"));
+$("btn-ab-alt").addEventListener("click", () => abPlay("alt"));
+$("btn-ab-stop").addEventListener("click", () => { abStop(); });
+$("btn-ab-keepa").addEventListener("click", () => abKeep("a"));
+$("btn-ab-keepb").addEventListener("click", () => abKeep("b"));
+$("backing").addEventListener("change", abOptions);
+
 showCalState();
 
 $("vol-v").textContent = "100%"; $("backing-v").textContent = "-10 dB";
@@ -1300,7 +1633,8 @@ if (document.documentElement.classList.contains("embed") && !framed && window.fr
 })();
 
 window.TS = { makeFFT, buildEQ, tableProcess, compress, highpass70, limitInPlace, renderSong, MotionLogic, reportBytes,
-              eqCorrections, chainKey, validCal, loadCal, calPair, fetchModel, CAL, CAL_NOTES, CAL_CYCLE };
+              eqCorrections, chainKey, validCal, loadCal, calPair, fetchModel, CAL, CAL_NOTES, CAL_CYCLE,
+              analyseMic, micToCal, toneAmp, MIC_NOTES, MIC_STEP, MIC_QUIET, MIC_AMP, calVoice, abVariants, abClip, AB };
 </script>
 </body>
 </html>

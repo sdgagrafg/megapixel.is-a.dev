@@ -546,6 +546,7 @@
       <a href="#about">About</a>
       <a href="#player">Terminal Player</a>
       <a href="#rumblesound">RumbleSound</a>
+      <a href="#remote-control">Remote Control</a>
       <a href="#contact">Contact</a>
     </div>
   </div>
@@ -571,6 +572,7 @@
       <div class="cta">
         <a class="btn primary" href="#player">Terminal Player</a>
         <a class="btn" href="#rumblesound">RumbleSound</a>
+        <a class="btn" href="#remote-control">Remote Control</a>
         <a class="btn" href="#contact">Contact Me</a>
       </div>
 
@@ -621,6 +623,32 @@
       <script>
         (function () {
           var f = document.getElementById("rumblesound-app");
+          function fit() {
+            try { f.style.height = Math.ceil(f.contentDocument.querySelector("main").getBoundingClientRect().height) + 2 + "px"; } catch (e) {}
+          }
+          f.addEventListener("load", function () {
+            fit();
+            try { new ResizeObserver(fit).observe(f.contentDocument.querySelector("main")); } catch (e) { setInterval(fit, 1000); }
+          });
+        })();
+      </script>
+    </div>
+  </section>
+
+  <section id="remote-control">
+    <div class="wrap">
+      <div class="label">Remote Control</div>
+      <p>
+        Drive a PS5 controller around the table with nothing but its own vibration motors.
+        Turn it face down on a sheet of paper, plug it in with USB, make it your Windows default sound output, then press Start.
+      </p>
+
+      <iframe id="remote-control-app" src="/remote-control/?embed" title="Remote Control"
+        allow="hid; autoplay"
+        style="display:block; width:100%; height:600px; border:0; margin-top:18px; background:transparent;"></iframe>
+      <script>
+        (function () {
+          var f = document.getElementById("remote-control-app");
           function fit() {
             try { f.style.height = Math.ceil(f.contentDocument.querySelector("main").getBoundingClientRect().height) + 2 + "px"; } catch (e) {}
           }

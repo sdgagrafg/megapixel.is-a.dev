@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Remote Control - drive a PS5 controller around the table with its own haptic motors.
+  Remote Remote Car - drive a PS5 controller around the table with its own haptic motors.
   Single static page. Needs Chrome or Edge on a computer (WebHID), controller on USB and set as the
   Windows default sound output. Sound goes only to channels 3/4 (the haptic actuators).
 -->
@@ -8,7 +8,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Remote Control | megapixel</title>
+<title>Remote Remote Car | megapixel</title>
 <meta name="theme-color" content="#0a0a0b">
 <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -96,18 +96,18 @@
     <a href="/#about">About</a>
     <a href="/#player">Terminal Player</a>
     <a href="/#rumblesound">RumbleSound</a>
-    <a href="/#remote-control">Remote Control</a>
+    <a href="/#remote-remote-car">Remote Remote Car</a>
     <a href="/#contact">Contact</a>
   </div>
 </nav>
 <main>
-  <h1><em>Remote Control</em></h1>
+  <h1><em>Remote Remote Car</em></h1>
   <p class="sub">Drive your PS5 controller around the table, using nothing but its own vibration motors.</p>
 
   <div class="card" id="envwarn" role="alert" hidden></div>
 
   <section class="card big" aria-live="polite">
-    <div class="term-bar"><span class="tdot c"></span><span class="tdot m"></span><span class="tdot x"></span><span>megapixel@dev: ~/remote-control</span></div>
+    <div class="term-bar"><span class="tdot c"></span><span class="tdot m"></span><span class="tdot x"></span><span>megapixel@dev: ~/remote-remote-car</span></div>
     <div class="big-body">
       <div id="big">Press Start</div>
       <div id="bigsub">Controller on a USB cable, face down on a sheet of paper.</div>
@@ -134,6 +134,11 @@
       <button type="button" data-move="right" disabled>Right ⟳<small>hold</small></button>
     </div>
     <div id="turn">Hold a button to move. Let go to stop. Keyboard: hold ← ↑ →.</div>
+    <div class="row" style="justify-content:center; margin-top:14px">
+      <button class="secondary" id="btn-tune" type="button" disabled>Auto-tune left / right</button>
+      <button class="secondary" id="btn-tune-reset" type="button" hidden>Reset to default</button>
+    </div>
+    <p class="hint" id="tune-info" style="margin:8px 0 0; text-align:center"></p>
     <p class="hint" style="margin:12px 0 0; text-align:center">Best <b>face down</b> (thumbsticks on the table)
       <b>on a sheet of paper</b>, in the middle of the table. It stops by itself after 15 seconds, or at once if it
       tilts, is lifted or falls.</p>
@@ -149,6 +154,9 @@
         <li>Press <b>Start</b> and pick <i>DualSense Wireless Controller</i> in the box.</li>
         <li>Hold <b>Left</b> or <b>Right</b> to spin it that way (one motor shoves it about 4-5° a second).
           <b>Push</b> shakes both motors to slide it.</li>
+        <li>Both buttons turn it the same way? Which way it turns depends on exactly how it rests on the paper. Press
+          <b>Auto-tune left / right</b>: it tries 10 kinds of shaking (about 30 seconds), measures which way each one
+          turns the controller, and sets Left and Right to the best ones for where it is now. Run it again if you move it.</li>
         <li>Nothing happens? Check the Motors line above says it's ready, and that no other app (RumbleSound, DSX,
           DS4Windows) is using the controller.</li>
       </ol>
@@ -328,8 +336,104 @@ function driveCheck(gyr, now) {                  // measures the turn; stops on 
   else if (tilt > 20 || g > 1.4) driveStop("It tilted or was lifted. Put it back flat.");
 }
 
+/* ---------- auto-tune: which way does each kind of shaking turn it, here and now? ---------- */
+// Which way it turns depends on exactly how the controller rests (which thumbstick or grip presses hardest),
+// so this tries several waves, measures the turn of each with the gyro, and keeps the best left and right.
+const DEFAULT_MOVES = JSON.parse(JSON.stringify(MOVES));
+const TUNE = { running: false, cancel: false };
+const TUNE_SECS = 2, TUNE_REST = 1.2, TUNE_MIN = 1;      // seconds per test, rest, slowest turn that counts (deg/s)
+const TUNE_CANDIDATES = [
+  { f: 60, shape: "saw", ch: [2] }, { f: 60, shape: "saw", ch: [3] },
+  { f: 40, shape: "saw", ch: [2] }, { f: 40, shape: "saw", ch: [3] },
+  { f: 50, shape: "saw", ch: [2] }, { f: 50, shape: "saw", ch: [3] },
+  { f: 25, shape: "saw", ch: [2] }, { f: 25, shape: "saw", ch: [3] },
+  { f: 60, shape: "square", ch: [2, 3] }, { f: 30, shape: "square", ch: [2, 3] },
+];
+const specName = s => `${s.f} Hz ${s.shape === "square" ? "square wave" : "wave"} on ${s.ch.length === 2 ? "both motors" : s.ch[0] === 2 ? "the left motor" : "the right motor"}`;
+const validSpec = s => !!s && s.f >= 10 && s.f <= 100 && (s.shape === "saw" || s.shape === "square") &&
+  Array.isArray(s.ch) && s.ch.length >= 1 && s.ch.length <= 2 && s.ch.every(c => c === 2 || c === 3);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+};
+function showTune() {
+  const t = TUNE.saved;
+  $("tune-info").textContent = `Left = ${specName(MOVES.left)}. Right = ${specName(MOVES.right)}.`
+    + (t ? ` Auto-tuned ${new Date(t.date).toLocaleString()}.` : " (default)");
+  $("btn-tune-reset").hidden = !t;
+}
+function loadTune() {
+  try {
+    const t = JSON.parse(store.get("rrc-tune"));
+    if (t && validSpec(t.left) && validSpec(t.right)) {
+      MOVES.left = { label: "Turning left", f: t.left.f, shape: t.left.shape, ch: t.left.ch.slice() };
+      MOVES.right = { label: "Turning right", f: t.right.f, shape: t.right.shape, ch: t.right.ch.slice() };
+      TUNE.saved = t;
+    }
+  } catch (e) {}
+  showTune();
+}
+async function autoTune() {
+  if (TUNE.running) { TUNE.cancel = true; driveStop(); return; }
+  if (!P.dev || !A.ready) { setBig("Press Start first", "The controller and its motors need to be set up."); return; }
+  driveStop();
+  TUNE.running = true; TUNE.cancel = false; setPadEnabled(false);
+  $("btn-tune").disabled = false; $("btn-tune").textContent = "Stop auto-tune";
+  const res = [], n = TUNE_CANDIDATES.length;
+  log("auto-tune: start");
+  try {
+    for (let i = 0; i < n; i++) {
+      const c = TUNE_CANDIDATES[i];
+      MOVES.tune = { label: "Testing", ...c };
+      driveStart("tune");
+      setBig(`Auto-tune ${i + 1} / ${n}`, `Testing ${specName(c)}… keep it on the paper.`);
+      await sleep(TUNE_SECS * 1000);
+      if (TUNE.cancel) throw new Error("Auto-tune stopped. Left and Right didn't change.");
+      if (!D.active) throw new Error("Auto-tune stopped because the controller tilted, was lifted or fell. Left and Right didn't change.");
+      const rate = D.yaw / TUNE_SECS;
+      driveStop();
+      res.push({ ...c, rate });
+      log(`auto-tune: ${specName(c)} -> ${rate.toFixed(1)} deg/s ${rate >= 0 ? "left" : "right"}`);
+      if (i < n - 1) { await sleep(TUNE_REST * 1000); if (TUNE.cancel) throw new Error("Auto-tune stopped. Left and Right didn't change."); }
+    }
+    const L = res.filter(r => r.rate > TUNE_MIN).sort((a, b) => b.rate - a.rate)[0];
+    const R = res.filter(r => r.rate < -TUNE_MIN).sort((a, b) => a.rate - b.rate)[0];
+    const pick = r => ({ f: r.f, shape: r.shape, ch: r.ch.slice() });
+    if (L) MOVES.left = { label: "Turning left", ...pick(L) };
+    if (R) MOVES.right = { label: "Turning right", ...pick(R) };
+    if (L || R) {
+      TUNE.saved = { date: new Date().toISOString(), left: pick(MOVES.left), right: pick(MOVES.right) };
+      store.set("rrc-tune", JSON.stringify(TUNE.saved));
+    }
+    const dps = r => Math.abs(r.rate).toFixed(1) + "°/s";
+    const sub = (L ? `Left: ${specName(L)} (${dps(L)}). ` : "Nothing turned it left here. ")
+              + (R ? `Right: ${specName(R)} (${dps(R)}).` : "Nothing turned it right here.");
+    const both = L && R;
+    setBig(both ? "Tuned" : L || R ? "Half tuned" : "Couldn't tune",
+      sub + (both ? "" : " Flatten the paper, move the controller a little so it rests evenly on both thumbsticks, and try again."));
+    $("turn").textContent = ""; $("turn").className = both ? "msg-ok" : "msg-bad";
+    log("auto-tune: done |", sub);
+  } catch (e) {
+    driveStop(); setBig("Auto-tune stopped", e.message.replace(/^Auto-tune stopped\.? ?/, "")); log("auto-tune:", e.message);
+  } finally {
+    delete MOVES.tune; TUNE.running = false; TUNE.cancel = false;
+    $("btn-tune").textContent = "Auto-tune left / right";
+    setPadEnabled(!!(P.dev && A.ready)); showTune();
+  }
+}
+$("btn-tune").addEventListener("click", () => { ensureContext(); autoTune(); });
+$("btn-tune-reset").addEventListener("click", () => {
+  if (TUNE.running) return;
+  MOVES.left = JSON.parse(JSON.stringify(DEFAULT_MOVES.left)); MOVES.right = JSON.parse(JSON.stringify(DEFAULT_MOVES.right));
+  TUNE.saved = null; store.set("rrc-tune", null); showTune(); setBig("Ready", "Left and Right are back to the default.");
+});
+
 /* ---------- buttons & keys ---------- */
-function setPadEnabled(on) { document.querySelectorAll(".pad button").forEach(b => b.disabled = !on); }
+function setPadEnabled(on) {
+  document.querySelectorAll(".pad button").forEach(b => b.disabled = !on);
+  if (!TUNE.running) $("btn-tune").disabled = !on;
+}
 document.querySelectorAll(".pad button").forEach(b => {
   b.addEventListener("pointerdown", e => { if (b.disabled) return; e.preventDefault(); b.setPointerCapture(e.pointerId); ensureContext(); driveStart(b.dataset.move); });
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, () => { if (D.active === b.dataset.move) driveStop(); });
@@ -337,7 +441,7 @@ document.querySelectorAll(".pad button").forEach(b => {
 });
 const KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "go" };
 addEventListener("keydown", e => {
-  if (!KEYS[e.key] || !P.dev || !A.ready) return;
+  if (!KEYS[e.key] || !P.dev || !A.ready || TUNE.running) return;
   e.preventDefault(); if (!e.repeat) { ensureContext(); driveStart(KEYS[e.key]); }
 });
 addEventListener("keyup", e => { if (KEYS[e.key] && D.active === KEYS[e.key]) driveStop(); });
@@ -368,12 +472,13 @@ if ("hid" in navigator) navigator.hid.addEventListener("disconnect", e => {
 (() => {
   let html = "";
   if (location.protocol === "file:") html = `<p><b>This page is open as a file.</b> Open it from
-     <a href="https://megapixel.is-a.dev/remote-control/"><code>megapixel.is-a.dev/remote-control</code></a> instead.</p>`;
+     <a href="https://megapixel.is-a.dev/remote-remote-car/"><code>megapixel.is-a.dev/remote-remote-car</code></a> instead.</p>`;
   else if (inApp) html = `<p><b>This page is open inside another app.</b> Open it directly in Chrome, Edge or Chromium.</p>`;
   else if (!("hid" in navigator)) html = `<p><b>This browser can't talk to the controller.</b> Use Chrome, Edge or Chromium on a computer.</p>`;
   if (html) { $("envwarn").innerHTML = html; $("envwarn").hidden = false; }
 })();
-window.RC = { D, P, A, MOVES, waveBuffer, driveStart, driveStop, driveCheck };
+loadTune();
+window.RC = { D, P, A, MOVES, TUNE, TUNE_CANDIDATES, waveBuffer, driveStart, driveStop, driveCheck, autoTune, loadTune, showTune, setPadEnabled };
 </script>
 </body>
 </html>

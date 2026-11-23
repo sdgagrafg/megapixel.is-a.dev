@@ -124,6 +124,9 @@
   .cal-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
   .cal-dots span.done { background: var(--ok); } .cal-dots span.now { background: var(--accent); }
   .cal-h { font: 600 14px var(--mono); margin: 20px 0 6px; color: var(--ink); }
+  .drive-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; max-width: 460px; }
+  .drive-pad button { padding: 22px 8px; font-size: 17px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .drive-pad button.on { outline: 3px solid var(--ink); outline-offset: 2px; }
   #mic-bar { height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
   @media (max-width: 480px) { #big { font-size: 20px; } .links { font-size: 11px; } button { padding: 12px 18px; } }
 </style>
@@ -312,6 +315,22 @@
     </div>
   </details>
 
+  <details id="drive-box">
+    <summary>Drive</summary>
+    <div class="card">
+      <p style="margin:0 0 8px">Moves the controller with its motors. Press <b>Start</b> first. Works best
+        <b>face down</b> (thumbsticks on the table) <b>on a sheet of paper</b>. Hold a button to move, let go to stop.
+        Keyboard: hold ← → ↑.</p>
+      <div class="drive-pad">
+        <button type="button" data-move="left">⟲ Left</button>
+        <button type="button" data-move="go">↑ Push</button>
+        <button type="button" data-move="right">Right ⟳</button>
+      </div>
+      <p class="hint" id="drv-msg" style="margin:10px 0 0" role="status">It stops by itself after 15 seconds, or at
+        once if it tilts, is lifted or falls. Keep it away from the edge.</p>
+    </div>
+  </details>
+
   <details>
     <summary>Help</summary>
     <div class="card">
@@ -337,6 +356,8 @@
         <li><b>Default calibration for the base:</b> calibrate the base, press <i>Save as default file</i>, and upload
           <code>base-default.json</code> on GitHub to <code>rumblesound/calibrations/</code>. Everyone with the
           <i>Use the default calibration</i> switch on gets it. Your own calibrations are kept; turn the switch off to use them.</li>
+        <li><b>Drive:</b> turn the controller face down on a sheet of paper, press Start, open <i>Drive</i> and hold
+          Left, Right or Push. It stops when you let go.</li>
         <li><b>A/B test:</b> load a song, open <i>A/B test</i>, pick what to compare, press <i>Make A and B</i>,
           listen, then <i>Keep A</i> or <i>Keep B</i>. Nothing is uploaded anywhere.</li>
       </ol>
@@ -901,6 +922,7 @@ function onReport(e) {
   const now = performance.now() / 1000;
   const act = P.motion.update(gyr, acc, now);
   if (act) handleAction(act);
+  driveCheck(gyr, now);
   if ($("debug").checked && now - P.lastDbg > 0.5) {
     P.lastDbg = now; const m = P.motion;
     log(`${m.state} yaw ${m.yaw.toFixed(1)} deg, tilt ${m.tilt.toFixed(1)} deg, |a| ${m.lpMag.toFixed(2)} g`);
@@ -1056,7 +1078,7 @@ function refresh() {
   drawSeek();
 }
 setInterval(() => { if (A.playing) refresh(); }, 250);
-P.motion.canPlay = () => !!(A.buffer && A.ready) && !CAL.active && !MIC.running && !AB.playing;   // no song while testing
+P.motion.canPlay = () => !!(A.buffer && A.ready) && !CAL.active && !MIC.running && !AB.playing && !DRIVE.active;   // no song while testing
 
 $("btn-start").addEventListener("click", async () => {
   ensureContext();                                     // inside the click: allowed to start audio
@@ -1665,6 +1687,99 @@ $("btn-ab-keepa").addEventListener("click", () => abKeep("a"));
 $("btn-ab-keepb").addEventListener("click", () => abKeep("b"));
 $("backing").addEventListener("change", abOptions);
 
+/* ============================== Drive (move the controller) ===================== */
+// Moves the controller with its motors (found by testing on a table): face down on a sheet of paper,
+// a 60 Hz uneven wave on ONE actuator spins it toward that side; a 20 Hz square wave on both pushes it.
+// Sound goes only to channels 3/4 (the actuators). Hold a button to move; it stops when you let go,
+// after DRIVE_MAX seconds, or at once if the controller tilts, is lifted or falls.
+const DRIVE = { active: null, src: null, gain: null, merger: null, t0: 0, yaw: 0, up: null, timer: null, last: 0 };
+const DRIVE_MAX = 15;
+const DRIVE_MOVES = {
+  left:  { label: "turning left",  f: 60, shape: "saw", ch: [2] },
+  right: { label: "turning right", f: 60, shape: "saw", ch: [3] },
+  go:    { label: "pushing",       f: 20, shape: "square", ch: [2, 3] },
+};
+function driveMsg(t, bad) { const m = $("drv-msg"); m.textContent = t; m.className = "hint" + (bad ? " msg-bad" : ""); }
+/** One cycle of the wave, looped. saw: slow rise, fast fall (a shove each cycle); square: full on/off. */
+function driveWave(ctx, f, shape) {
+  const n = Math.round(ctx.sampleRate / f), b = ctx.createBuffer(1, n, ctx.sampleRate), y = b.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    const p = i / n;
+    y[i] = shape === "square" ? (p < 0.5 ? 1 : -1) : (p < 0.95 ? p / 0.95 : 1 - (p - 0.95) / 0.05) * 2 - 1;
+  }
+  return b;
+}
+function driveStart(kind) {
+  if (DRIVE.active === kind) return;
+  driveStop();
+  const why = calCanRun(); if (why) { driveMsg(why, true); return; }
+  if (CAL.active || MIC.running) { driveMsg("Finish the calibration first.", true); return; }
+  abStop();
+  if (A.playing) { pause(); P.motion.stopped(performance.now() / 1000); lastStop = "paused to drive"; refresh(); }
+  const mv = DRIVE_MOVES[kind], ctx = ensureContext();
+  if (!DRIVE.merger) {                       // own path to the motors so left and right can differ
+    DRIVE.merger = ctx.createChannelMerger(4); DRIVE.merger.connect(ctx.destination);
+  }
+  const src = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.005;
+  src.buffer = driveWave(ctx, mv.f, mv.shape); src.loop = true;
+  src.connect(g);
+  for (const c of mv.ch) g.connect(DRIVE.merger, 0, c);          // channel 3 = left actuator, 4 = right
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.05);
+  src.start(t);
+  const lp = P.motion.lp, n = lp ? v3.norm(lp) : 0;
+  DRIVE.up = n ? lp.map(v => v / n) : null;
+  Object.assign(DRIVE, { active: kind, src, gain: g, t0: performance.now() / 1000, yaw: 0, last: 0 });
+  DRIVE.timer = setTimeout(() => { driveStop(); driveMsg(`Stopped after ${DRIVE_MAX} seconds. Press again to keep going.`); }, DRIVE_MAX * 1000);
+  document.querySelectorAll(".drive-pad button").forEach(b => b.classList.toggle("on", b.dataset.move === kind));
+  driveMsg(mv.label[0].toUpperCase() + mv.label.slice(1) + "… let go to stop.");
+  log("drive:", mv.label);
+}
+function driveStop(why) {
+  clearTimeout(DRIVE.timer); DRIVE.timer = null;
+  const was = DRIVE.active; DRIVE.active = null;
+  document.querySelectorAll(".drive-pad button").forEach(b => b.classList.remove("on"));
+  if (DRIVE.src && A.ctx) {
+    const t = A.ctx.currentTime, s = DRIVE.src, g = DRIVE.gain;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.03);
+    try { s.stop(t + 0.05); } catch (e) {}
+    setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+  }
+  DRIVE.src = null; DRIVE.gain = null;
+  P.motion.moved = false;                    // the shaking mustn't count as "put down" and start the song
+  if (was) {
+    const deg = Math.round(DRIVE.yaw);
+    driveMsg(why ? why : `Stopped. Turned ${Math.abs(deg)}° ${deg >= 0 ? "left" : "right"}.`, !!why);
+    log("drive stopped" + (why ? ": " + why : "") + ` (turned ${DRIVE.yaw.toFixed(1)} deg)`);
+  }
+}
+/** Called for every motion report: measures the turn, stops on tilt / lift / fall. */
+function driveCheck(gyr, now) {
+  if (!DRIVE.active) return;
+  const m = P.motion, lp = m.lp; if (!lp) return;
+  const n = v3.norm(lp);
+  if (!DRIVE.up) DRIVE.up = lp.map(v => v / n);
+  if (DRIVE.last) DRIVE.yaw += v3.dot(v3.sub(gyr, m.bias), DRIVE.up) / m.lsb * Math.min(0.05, now - DRIVE.last);
+  DRIVE.last = now;
+  if (now - DRIVE.t0 < 0.3) return;          // let the low-pass settle after the shaking starts
+  const tilt = Math.acos(Math.max(-1, Math.min(1, v3.dot(lp, DRIVE.up) / n))) * 180 / Math.PI, g = n / ACCEL_1G;
+  if (g < 0.6) driveStop("Stopped: it's falling!");
+  else if (tilt > 20 || g > 1.4) driveStop("Stopped: it tilted or was lifted.");
+}
+document.querySelectorAll(".drive-pad button").forEach(b => {
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); ensureContext(); driveStart(b.dataset.move); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, () => { if (DRIVE.active === b.dataset.move) driveStop(); });
+  b.addEventListener("contextmenu", e => e.preventDefault());
+});
+const DRIVE_KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "go" };
+addEventListener("keydown", e => {
+  if (!$("drive-box").open || !DRIVE_KEYS[e.key] || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  e.preventDefault(); if (!e.repeat) { ensureContext(); driveStart(DRIVE_KEYS[e.key]); }
+});
+addEventListener("keyup", e => { if (DRIVE_KEYS[e.key] && DRIVE.active === DRIVE_KEYS[e.key]) driveStop(); });
+addEventListener("blur", () => driveStop());
+document.addEventListener("visibilitychange", () => { if (document.hidden) driveStop(); });
+$("drive-box").addEventListener("toggle", () => { if (!$("drive-box").open) driveStop(); });
+
 showCalState();
 
 $("vol-v").textContent = "100%"; $("backing-v").textContent = "-10 dB";
@@ -1728,7 +1843,7 @@ if (document.documentElement.classList.contains("embed") && !framed && window.fr
 window.TS = { makeFFT, buildEQ, tableProcess, compress, highpass70, limitInPlace, renderSong, MotionLogic, reportBytes,
               eqCorrections, chainKey, validCal, loadCal, calPair, fetchModel, CAL, CAL_NOTES, CAL_CYCLE,
               analyseMic, micToCal, toneAmp, MIC_NOTES, MIC_STEP, MIC_QUIET, MIC_AMP, calVoice, abVariants, abClip, AB,
-              DEFAULTS, fetchDefaults, calChoice, ownChoice, eqStrength, abKeep };
+              DEFAULTS, fetchDefaults, calChoice, ownChoice, eqStrength, abKeep, DRIVE, driveWave, driveStart, driveStop, driveCheck };
 </script>
 </body>
 </html>

@@ -197,15 +197,20 @@
     </div>
     <div class="row" style="margin-top:12px">
       <select class="pick" id="model-pick" aria-label="Which printer the 3D model is for">
+        <optgroup label="Speaker dock (2 parts, 200 × 148 mm bed)">
+          <option value="speaker_dock_RING_creator_pro_2.stl" data-hint="Print this first: as is, no supports. Lay your controller in it to check the fit, then glue it on the dock base with the gap at the back. Keep glue off the thin spring fingers.">Speaker dock: controller ring (print first)</option>
+          <option value="speaker_dock_BASE_creator_pro_2.stl" data-hint="Already upside down in the file: print it as is, no supports, no raft, PLA.">Speaker dock: base</option>
+        </optgroup>
+        <optgroup label="Simple bowl (1 part)">
         <option value="rumblesound_base_creator_pro_2.stl">FlashForge Creator Pro 2 (200 × 148 mm bed)</option>
         <option value="rumblesound_base_S_180mm_bed.stl">Small printers (180 mm bed)</option>
         <option value="rumblesound_base_M_220mm_bed.stl">Most printers (220 mm bed)</option>
         <option value="rumblesound_base_L_256mm_bed.stl">Big printers (256 mm bed)</option>
+        </optgroup>
       </select>
       <button class="secondary" id="btn-model" type="button">Download 3D model</button>
     </div>
-    <p class="hint" id="model-msg" style="margin:8px 0 0">Downloads the .stl from GitHub. Print it flat side down:
-      no supports, no raft, 100% infill, PLA.</p>
+    <p class="hint" id="model-msg" style="margin:8px 0 0"></p>
   </section>
 
   <details>
@@ -1400,13 +1405,17 @@ async function fetchModel(file, onProgress) {
     throw new Error(`The file from GitHub isn't a complete 3D model (${blob.size} bytes). Try again later.`);
   return blob;
 }
+const BOWL_HINT = "Print it flat side down: no supports, no raft, 100% infill, PLA.";
+function modelHint() { const o = $("model-pick").selectedOptions[0]; return (o && o.dataset.hint) || BOWL_HINT; }
+modelMsg("Downloads the .stl from GitHub. " + modelHint());
+$("model-pick").addEventListener("change", () => modelMsg("Downloads the .stl from GitHub. " + modelHint()));
 $("btn-model").addEventListener("click", async () => {
   const file = $("model-pick").value, b = $("btn-model");
   b.disabled = true; modelMsg("Downloading from GitHub…");
   try {
     const blob = await fetchModel(file, p => modelMsg(`Downloading from GitHub… ${Math.round(100 * p)}%`));
     saveBlob(blob, file);
-    modelMsg(`Downloaded ${file} (${(blob.size / 1048576).toFixed(1)} MB). Print it flat side down: no supports, no raft, 100% infill.`, "msg-ok");
+    modelMsg(`Downloaded ${file} (${(blob.size / 1048576).toFixed(1)} MB). ${modelHint()}`, "msg-ok");
     log("3D model downloaded from GitHub:", file);
   } catch (e) { modelMsg(e.message, "msg-bad"); log("3D model download:", e.message); }
   b.disabled = false;

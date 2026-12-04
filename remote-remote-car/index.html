@@ -19,7 +19,7 @@
   :root {
     --bg: #0a0a0b; --panel: #111113; --ink: #ececee; --muted: #8b8b93; --line: #212125;
     --accent: #ff3b47; --accent-ink: #ffffff; --red-dim: rgba(255, 59, 71, 0.12);
-    --ok: #28c840; --warn: #febc2e; --bad: #ff3b47;
+    --ok: #3fb950; --warn: #c9a24a; --ease: cubic-bezier(.2, .7, .2, 1); --bad: #ff3b47;
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   }
@@ -39,26 +39,27 @@
   h1 { font-size: clamp(32px, 6vw, 48px); line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.03em; font-weight: 700; }
   h1 em { font-style: normal; color: var(--accent); }
   .sub { color: var(--muted); margin: 0 0 28px; font-size: 17px; max-width: 520px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 0 0 14px; }
-  .big { text-align: center; padding: 0; overflow: hidden; box-shadow: 0 30px 60px -30px rgba(255, 59, 71, 0.18); }
-  .term-bar { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid var(--line);
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 0 0 12px; }
+  .big { text-align: center; padding: 0; overflow: hidden; }
+  .term-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line);
               font: 12px var(--mono); color: var(--muted); text-align: left; }
   .tdot { width: 12px; height: 12px; border-radius: 50%; } .tdot.c { background: #ff5f57; }
   .tdot.m { background: #febc2e; } .tdot.x { background: #28c840; } .term-bar span:last-child { margin-left: 10px; }
-  .big-body { padding: 24px 20px 26px; }
-  #big { font: 700 24px var(--mono); margin: 0 0 6px; }
+  .big-body { padding: 24px 20px; }
+  #big { font: 500 24px var(--mono); margin: 0 0 6px; }
   #bigsub { color: var(--muted); min-height: 1.5em; }
-  button { font: 500 15px var(--mono); border: 1px solid var(--accent); border-radius: 12px; padding: 13px 26px; cursor: pointer;
+  button { font: 500 15px var(--mono); border: 1px solid var(--accent); border-radius: 10px; padding: 12px 24px; cursor: pointer;
            background: var(--accent); color: var(--accent-ink);
-           transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s ease, border-color .2s ease, color .2s ease; }
+           transition: transform .12s var(--ease), background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease); }
   button.secondary { background: var(--panel); color: var(--ink); border-color: var(--line); }
-  button:not(:disabled):hover { transform: rotate(-2deg) scale(1.05); border-color: var(--accent);
-           box-shadow: 0 14px 34px rgba(255, 59, 71, 0.5), 0 4px 10px rgba(0, 0, 0, 0.6); }
-  button:not(:disabled):active { transform: scale(.97); }
+  button:not(:disabled):hover { background: #ff525d; border-color: #ff525d; }
+  button.secondary:not(:disabled):hover { background: #18181b; border-color: #34343a; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:not(:disabled):active { transform: scale(.98); }
   button:disabled { opacity: .45; cursor: default; }
-  summary { font-family: var(--mono); cursor: pointer; font-weight: 600; padding: 4px 0; }
-  summary:hover { color: var(--accent); }
-  details { margin: 0 0 14px; } details .card { margin-top: 8px; }
+  summary { font-family: var(--mono); cursor: pointer; font-weight: 500; padding: 4px 0; }
+  summary:hover { color: var(--muted); }
+  details { margin: 0 0 12px; } details .card { margin-top: 8px; }
   footer { border-top: 1px solid var(--line); }
   footer div { max-width: 880px; margin: 0 auto; padding: 22px 20px; display: flex; justify-content: space-between;
                font: 13px var(--mono); color: var(--muted); }
@@ -71,21 +72,24 @@
   .steps li { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; transform: translateY(1px); }
   .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
-  .steps .txt { color: var(--muted); } .steps b { color: var(--ink); font-weight: 600; }
+  .steps .txt { color: var(--muted); } .steps b { color: var(--ink); font-weight: 500; }
   .hint { color: var(--muted); font-size: 14px; }
-  .warnbox { border-left: 3px solid var(--warn); padding-left: 10px; }
-  #envwarn { border-left: 4px solid var(--warn); } #envwarn p { margin: 0 0 8px; } #envwarn p:last-child { margin: 0; }
+  .warnbox { border-left: 2px solid var(--warn); padding-left: 12px; }
+  #envwarn { border-left: 2px solid var(--warn); } #envwarn p { margin: 0 0 8px; } #envwarn p:last-child { margin: 0; }
   pre#log { white-space: pre-wrap; font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--muted);
             max-height: 220px; overflow: auto; margin: 0; }
   ol.help li { margin: 4px 0; }
   code { font: 14px var(--mono); overflow-wrap: anywhere; }
+  b { font-weight: 600; }
   .msg-bad { color: var(--bad); } .msg-ok { color: var(--ok); }
   /* the remote */
   .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 480px; margin: 6px auto 0; }
-  .pad button { padding: 30px 8px; font-size: 18px; touch-action: none; user-select: none; -webkit-user-select: none; }
-  .pad button.on { outline: 3px solid var(--ink); outline-offset: 3px; }
-  .pad small { display: block; font-size: 11px; opacity: .8; margin-top: 4px; }
-  #turn { font: 700 15px var(--mono); color: var(--muted); margin-top: 14px; text-align: center; }
+  .pad button { background: var(--bg); color: var(--ink); border-color: var(--line); padding: 28px 8px; font-size: 18px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .pad button:not(:disabled):hover { background: #18181b; border-color: #34343a; }
+  .pad button.on, .pad button.on:not(:disabled):hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .pad small { display: block; font: 400 12px var(--mono); color: var(--muted); margin-top: 4px; }
+  .pad button.on small { color: inherit; opacity: .8; }
+  #turn { font: 400 14px var(--sans); color: var(--muted); margin-top: 16px; text-align: center; }
   @media (max-width: 480px) { #big { font-size: 20px; } .links { font-size: 11px; } button { padding: 12px 18px; }
                               .pad button { padding: 24px 4px; font-size: 16px; } }
 </style>
@@ -134,7 +138,7 @@
       <button type="button" data-move="right" disabled>Right ⟳<small>hold</small></button>
     </div>
     <div id="turn">Hold a button to move. Let go to stop. Keyboard: hold ← ↑ →.</div>
-    <div class="row" style="justify-content:center; margin-top:14px">
+    <div class="row" style="justify-content:center; margin-top:16px">
       <button class="secondary" id="btn-tune" type="button" disabled>Auto-tune left / right</button>
       <button class="secondary" id="btn-tune-reset" type="button" hidden>Reset to default</button>
     </div>

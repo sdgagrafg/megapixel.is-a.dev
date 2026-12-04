@@ -9,6 +9,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Remote Remote Car | megapixel</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0a0a0b">
 <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -34,6 +35,8 @@
   .links a { flex: 1; display: flex; align-items: center; justify-content: center; text-decoration: none;
              border-left: 1px solid var(--line); transition: background .2s ease, color .2s ease; }
   .links a:first-child { border-left: none; }
+  .links a.brand { flex: none; gap: 8px; padding: 0 20px; color: var(--ink); }
+  .links a.brand .cur { display: inline-block; width: 7px; height: 14px; margin-left: 2px; background: var(--accent); vertical-align: -2px; }
   .links a:hover, .links a:focus-visible { color: var(--accent); background: var(--red-dim); }
   main { max-width: 880px; margin: 0 auto; padding: 48px 20px 64px; }
   h1 { font-size: clamp(32px, 6vw, 48px); line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.03em; font-weight: 700; }
@@ -97,6 +100,7 @@
 <body>
 <nav>
   <div class="links">
+    <a class="brand" href="/" aria-label="megapixel home"><svg class="mark" width="16" height="16" viewBox="0 0 30 30" aria-hidden="true"><rect width="22" height="22" fill="#ff3b47"/><g fill="#4a4a51"><rect x="24" width="6" height="6"/><rect x="24" y="8" width="6" height="6"/><rect x="24" y="16" width="6" height="6"/><rect y="24" width="6" height="6"/><rect x="8" y="24" width="6" height="6"/><rect x="16" y="24" width="6" height="6"/><rect x="24" y="24" width="6" height="6"/></g></svg><span>megapixel<span class="cur" aria-hidden="true"></span></span></a>
     <a href="/#about">About</a>
     <a href="/#player">Terminal Player</a>
     <a href="/#rumblesound">RumbleSound</a>

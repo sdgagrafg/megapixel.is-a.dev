@@ -35,8 +35,10 @@
   .links a { flex: 1; display: flex; align-items: center; justify-content: center; text-decoration: none;
              border-left: 1px solid var(--line); transition: background .2s ease, color .2s ease; }
   .links a:first-child { border-left: none; }
-  .links a.brand { flex: none; gap: 8px; padding: 0 20px; color: var(--ink); }
-  .links a.brand .cur { display: inline-block; width: 7px; height: 14px; margin-left: 2px; background: var(--accent); vertical-align: -2px; }
+  .links a.brand { flex: none; padding: 0 20px; }
+  .links { overflow-x: auto; scrollbar-width: none; } .links::-webkit-scrollbar { display: none; }
+  .links a { white-space: nowrap; padding: 0 12px; }
+  .links a.brand { padding: 0 20px; }
   .links a:hover, .links a:focus-visible { color: var(--accent); background: var(--red-dim); }
   main { max-width: 880px; margin: 0 auto; padding: 48px 20px 64px; }
   h1 { font-size: clamp(32px, 6vw, 48px); line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.03em; font-weight: 700; }
@@ -100,7 +102,7 @@
 <body>
 <nav>
   <div class="links">
-    <a class="brand" href="/" aria-label="megapixel home"><svg class="mark" width="16" height="16" viewBox="0 0 30 30" aria-hidden="true"><rect width="22" height="22" fill="#ff3b47"/><g fill="#4a4a51"><rect x="24" width="6" height="6"/><rect x="24" y="8" width="6" height="6"/><rect x="24" y="16" width="6" height="6"/><rect y="24" width="6" height="6"/><rect x="8" y="24" width="6" height="6"/><rect x="16" y="24" width="6" height="6"/><rect x="24" y="24" width="6" height="6"/></g></svg><span>megapixel<span class="cur" aria-hidden="true"></span></span></a>
+    <a class="brand" href="/"><img src="/logo.svg" alt="megapixel" width="103" height="18"></a>
     <a href="/#about">About</a>
     <a href="/#player">Terminal Player</a>
     <a href="/#rumblesound">RumbleSound</a>
